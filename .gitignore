@@ -1,0 +1,15 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.log
+coverage/
+.eslintcache
+
+# Local credentials
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json

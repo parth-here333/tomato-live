@@ -1,0 +1,27 @@
+{
+  "name": "tomato-live",
+  "version": "1.0.0",
+  "description": "Tomato Live food delivery backend",
+  "scripts": {
+    "start": "node --env-file=.env src/server.js",
+    "dev": "node --watch --env-file=.env src/server.js",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:check": "node --env-file=.env src/check-connections.js"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "private": true,
+  "dependencies": {
+    "express": "^5.2.1",
+    "ioredis": "^5.6.1",
+    "pg": "^8.21.0"
+  },
+  "devDependencies": {
+    "eslint": "^10.0.0",
+    "prettier": "^3.5.3"
+  }
+}
