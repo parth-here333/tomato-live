@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "Tomato Live food delivery backend",
   "scripts": {
+    "test": "node --test",
+    "test:unit": "node --test tests/*.unit.test.js",
+    "test:integration": "node --test tests/*.integration.test.js",
     "start": "node --env-file=.env src/server.js",
     "dev": "node --watch --env-file=.env src/server.js",
     "lint": "eslint .",

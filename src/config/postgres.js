@@ -1,4 +1,9 @@
 import { Pool } from "pg";
 
-// pg reads PGHOST, PGPORT, PGUSER, PGPASSWORD and PGDATABASE.
-export const pool = new Pool({ connectionTimeoutMillis: 5000 });
+export function createPool(options) {
+  const pool = new Pool({ ...options, connectionTimeoutMillis: 5000 });
+  pool.on("error", () =>
+    console.error(JSON.stringify({ event: "postgres_idle_error" })),
+  );
+  return pool;
+}

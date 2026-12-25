@@ -2,7 +2,7 @@
 
 Only M00 assigned. Numbers in dependencies denote milestones. IDs reference [checkpoints](checkpoints.md). Write and test OpenAPI definitions with each route, publish incrementally and validate the full document in M24. Each row is done when its acceptance criterion and tests pass, results are recorded, checkpoints and progress updated and remaining gaps disclosed. Stop for review each time. External actions require separate permission.
 
-M01 already has a host listener, health route, npm scripts and Compose data services. M02 has a pool and empty directories. M03–M16 have some directory placeholders only. M24 has local setup notes. Establish constraints at M02 and race tests at first write. M12 and M17 extend coverage. M20–M22 are bonus features. M00 documentation completion is independent of external eligibility.
+M01 verified lifecycle, health, readiness, startup validation and signal handling. See E6 in progress.md. M02 has a pool and empty directories. M03–M16 have some directory placeholders only. M24 has local setup notes. Establish constraints at M02 and race tests at first write. M12 and M17 extend coverage. M20–M22 are bonus features. M00 documentation completion is independent of external eligibility.
 
 | Milestone and objective                                  | ID          | Needs    | Concepts and expected work                                         | Acceptance                                                    | Required tests                                     |
 | -------------------------------------------------------- | ----------- | -------- | ------------------------------------------------------------------ | ------------------------------------------------------------- | -------------------------------------------------- |

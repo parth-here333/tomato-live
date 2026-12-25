@@ -26,3 +26,19 @@ E5 · GitHub REST read via gh api repos/parth-here333/tomato-live returned publi
 Approved planning stack in decisions.md. AI provider deferred to M15. Next only on explicit assignment is M01. Begin with service lifecycle, configuration and repeatable health tests. No installs, source changes, migrations, infrastructure changes, commits, pushes or deployment in reconciliation.
 
 D1 validation covered 85 unique checkpoints including the 55 prior IDs, 26 internal milestones, 11 routes, 9 JSON examples, all scoring weights, references and links. ARCH-01 and DEPLOY-02 are the only verified items. ARCH-02 reflects earlier partial setup. DEPLOY-03 is blocked. The other 81 are pending. The default format check flags only the verbatim source table. The README exclusion command passed. No formatter configuration was changed.
+
+## M01 · Foundation complete
+
+Supervisor approved M00 and M00.1. ARCH-02 moved from In Progress to Verified against the approved 85-checkpoint baseline. Counts now 81 Pending, 0 In Progress, 0 Implemented, 3 Verified and 1 Blocked. DEPLOY-03 awaits the official unlock timestamp. All other statuses unchanged. Operational probes are internal engineering work. No official feature or evaluation points claimed.
+
+- Added configuration validation, Express app factory, parallel readiness checks with shared in-flight work, signal-driven shutdown and node:test coverage. Documented both probes in openapi.yaml. The original statement is now protected by .prettierignore alongside the lockfile.
+- E6 · Five tests passed, including invalid startup without value disclosure, liveness, readiness failure and recovery, SIGINT and SIGTERM. The sandbox denied loopback binding, so socket tests ran with loopback permission. npm run db:check passed against both existing services. A separate smoke test returned 200 for ten concurrent readiness requests and exited cleanly on SIGTERM with initialized clients. This was a functional check, not a benchmark.
+- Location persistence remains open for M08 benchmarking. No new dependencies. Next milestone M02 covers schema, migrations and indexes only after explicit assignment.
+
+## M01.1 · Foundation verification complete
+
+E7 · [36-scenario matrix](foundation-coverage.md) records prior assertions and additional evidence. Two complete npm test runs each passed 17/17. Separate unit and integration commands passed 7/7 and 10/10 respectively. Zero failures, skips or cancellations. Temporary loopback ports, real signals, injected clients and an isolated RESP peer exercised failure paths. npm run db:check separately returned PostgreSQL OK and Redis OK against existing services. No shared service outages were induced.
+
+- Each of three waves held 20 requests at a barrier. One query and one ping per wave yielded 20 successes, 20 unavailable responses, then 20 successes. This verifies coalescing and clearing without measuring performance.
+- Tested repeated signals during a pending request, refused new connections, explicit client cleanup, partial initialization failure, structured error redaction and forced exit on a 100 ms test shutdown deadline. Added configurable pool and deadline validation, disabled Redis offline queueing and retained demand-driven reconnects.
+- ARCH-02 remains Verified. No baseline status or ID changes. DEPLOY-03 remains externally blocked. Location persistence remains open for M08. M02 awaits explicit assignment.

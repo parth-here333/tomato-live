@@ -40,7 +40,7 @@ Webhook id identifies the event. Key retention and device sequence semantics rem
 
 ### Locations and outages
 
-- Start with a conditional PostgreSQL latest-row upsert for each accepted 5-second ping and a versioned Redis GEO projection. The challenge does not require a PostgreSQL write per ping. Benchmark before changing durability. Use a trusted session generation and increasing sequence when available. Without device ordering, server receipt order is only an approximation. Confirm client semantics before guaranteeing delayed-sample rejection.
+- One M08 benchmark candidate is a conditional PostgreSQL latest-row upsert for each accepted 5-second ping and a versioned Redis GEO projection. The challenge does not require a PostgreSQL write per ping. Benchmark before changing durability. Use a trusted session generation and increasing sequence when available. Without device ordering, server receipt order is only an approximation. Confirm client semantics before guaranteeing delayed-sample rejection.
 - At 60 seconds of silence exclude regardless of Redis membership. Remove stale members conditionally by version to avoid erasing reconnects. Only fresh samples restore eligibility. On Redis outage continue storing positions and delay new searches with bounded retries. Rebuild from fresh rows, catch up newer events, then resume. Revalidate authoritative state for each candidate. Projection lag can temporarily hide a nearer rider. Measure lag and pause matching when freshness cannot be established.
 
 ### Tracking and support

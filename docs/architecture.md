@@ -2,7 +2,9 @@
 
 See [planning approvals](decisions.md). The diagrams describe future behavior.
 
-The current Express listener only serves health. Preserve feature-based MVC in one deployable Node application. Routes authenticate and validate, controllers translate HTTP, services enforce policies and repositories issue parameterized pg queries on the same transaction client. JSON is the view. Keep module ownership explicit even when a transaction spans modules.
+M01 implements two internal operational probes. The server validates settings, owns the client lifetimes and passes a dependency check into the Express app. GET /health handles no database traffic. GET /ready runs both checks in parallel, sharing the in-flight result across simultaneous callers. Later calls retry both services. See [current OpenAPI](openapi.yaml).
+
+The remaining design is planned. PostgreSQL location writes in the diagrams illustrate one candidate pending M08 benchmarking. Preserve feature-based MVC in one deployable Node application. Routes authenticate and validate, controllers translate HTTP, services enforce policies and repositories issue parameterized pg queries on the same transaction client. JSON is the view. Keep module ownership explicit even when a transaction spans modules.
 
 ## System
 

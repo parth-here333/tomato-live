@@ -26,7 +26,7 @@ Design-stage answers only. Replace predictions with implementation details and m
 
 **Problem.** Every 5 seconds, 10,000 moving riders generate an average 2,000 updates/s. Bursts and subscriber fan-out increase pressure.
 
-**Plan and mechanism.** Initially keep versioned latest positions in PostgreSQL and project into Redis GEO for bounded spatial searches. Exclude stale rows after 60 seconds. Profile WAL, lock wait and projection lag before batching.
+**Plan and mechanism.** One option pending M08 benchmarks is to keep versioned latest positions in PostgreSQL and project into Redis GEO for bounded spatial searches. Exclude stale rows after 60 seconds. Profile WAL, lock wait and projection lag before batching.
 
 **Failure and verification.** Reverse updates, disconnect Redis, rebuild the index and compare nearest candidates with a distance oracle. Measure sustained throughput and p99 tracking latency from 100 through 10,000 riders.
 

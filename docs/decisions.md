@@ -1,5 +1,7 @@
 # Decision register
 
+Open through M08 benchmarking — compare per-ping PostgreSQL persistence with buffered or coalesced writes. Measure throughput, freshness, recovery and loss on crash. Redis GEO candidate discovery remains approved.
+
 Approved for planning in M00.1 — one modular monolith using Node.js 24, JavaScript ES modules, Express 5, PostgreSQL 16, explicit parameterized SQL with pg, Redis 7 and Redis GEO discovery, PostgreSQL durable dispatch jobs, a separate asynchronous Node.js worker, JWT with role and resource authorization, PostgreSQL Read Committed with explicit locks, conditional updates and constraints, SSE, initial distance and smoothed-speed ETA, built-in node:test and Docker deployment with shared image and separate API and worker commands.
 
 Approval covers those choices only. Details below such as SQL layout, lease policy, token claims, retries and ETA tuning are proposals. AI provider selection is deferred to M15. No deployment authorization implied.
