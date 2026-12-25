@@ -1,28 +1,28 @@
-# API contract plan
+# API contract
 
-[Original contract](problem-statement.md) fixes the paths, Idempotency-Key, hook shapes and signature below, order fields, JWT roles, consistent errors and OpenAPI. SSE is the approved tracking option. No challenge routes exist yet. Add OpenAPI paths, schemas, security, examples, errors and contract tests with each endpoint. Serve the evolving document at /docs and validate complete parity in M24.
+[Original contract](problem-statement.md) fixes the paths, Idempotency-Key, hook shapes and signature below, order fields, JWT roles, consistent errors and OpenAPI. SSE is the approved tracking option. GET /docs serves the current specification. Orders, payment receipt and evaluation actors are implemented. Location, offers, tracking and support remain planned.
 
-## Proposed HTTP conventions
+## HTTP conventions
 
-Everything beyond those explicit constraints is proposed, including role boundaries, header transport, types, success codes and error policies. Protected routes use Authorization: Bearer with a JWT. JSON bodies use Content-Type: application/json. Validate identifiers, ownership, role and body before effects. Return one error shape, e.g. `{"error":{"code":"INVALID_INPUT","message":"Invalid request"}}`. Use 400 invalid input, 401 invalid identity or signature, 403 forbidden, 404 missing or hidden resource, 409 conflict, 503 unavailable. GET requests are safe to repeat. Admin privileges require explicit policy. No additional required hook fields.
+Implementation choices below apply to existing endpoints. Future routes are proposals. Protected routes use Authorization: Bearer with a JWT. JSON bodies use Content-Type: application/json. Validate identifiers, ownership, role and body before effects. Return one error shape, e.g. `{"error":{"code":"VALIDATION_ERROR","message":"Invalid request","details":[]}}`. Use 400 invalid input, 401 invalid identity or signature, 403 forbidden, 404 missing or hidden resource, 409 conflict, 503 unavailable. GET requests are safe to repeat. Admin privileges require explicit policy. No additional required hook fields.
 
-| ID and exact method/path                           | Proposed access                                                     | Input and validation                                                  | Proposed success          | Repeat behavior and evaluator checks                                 |
-| -------------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------- | -------------------------------------------------------------------- |
-| API-02 POST /api/orders                            | Customer                                                            | Required Idempotency-Key, validate positive quantities and restaurant | 201 order                 | Replay original result, 409 changed body                             |
-| API-03 POST /api/orders/:id/status                 | Owning restaurant, assigned rider or cancelling customer per policy | Allowed target status and legal source                                | 200 order                 | Reject illegal repeat 409, no duplicate job                          |
-| API-04 POST /api/riders/:id/location               | Same rider                                                          | Finite lat/lng in supported GEO range, optional sample sequence       | 200 acknowledgement       | Ignore stale sequence, test offline recovery                         |
-| API-05 POST /api/riders/:id/offers/:offerId/accept | Same rider                                                          | Path IDs, no required body, live offer                                | 200 assignment            | Replay winner result, 409 expired or lost                            |
-| API-06 GET /api/orders/:id                         | Owner, scoped restaurant, assigned rider or permitted admin         | Order ID                                                              | 200 order                 | Test isolation and order fields                                      |
-| API-07 GET /api/orders/:id/track                   | Owning customer                                                     | Order ID, optional Last-Event-ID                                      | 200 text/event-stream     | Reauthorize, latest snapshot then versioned position, status and ETA |
-| API-08 POST /api/eval/actors                       | Evaluation flag only                                                | Exact counts, near and rider_capacity below                           | 200 actors                | Fresh fixtures per call, 404 when disabled                           |
-| API-09 GET /api/riders/:id/offers                  | Same rider                                                          | Rider ID                                                              | 200 offers wrapper        | Poll live own offers only, empty array when none                     |
-| API-10 POST /api/payments/webhook                  | Provider signature, no JWT                                          | Exact body and header below                                           | 200 acknowledgement       | Reject replay 409 and forgery 401                                    |
-| API-11 POST /api/support/ask                       | Owning customer                                                     | Order reference and nonempty question                                 | 200 grounded answer       | Read-only tools, no mutations on retry                               |
-| API-12 GET /docs                                   | Public                                                              | No body                                                               | 200 OpenAPI documentation | Check all paths against router                                       |
+| ID and exact method/path                           | Access                                                              | Input and validation                                                 | Success                   | Repeat behavior and evaluator checks                                 |
+| -------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------- | -------------------------------------------------------------------- |
+| API-02 POST /api/orders                            | Customer                                                            | Required Idempotency-Key, restaurant_id, total and optional delivery | 201 order                 | Replay original result, 409 changed body                             |
+| API-03 POST /api/orders/:id/status                 | Owning restaurant, assigned rider or cancelling customer per policy | Allowed target status and legal source                               | 200 order                 | Reject illegal repeat 409, no duplicate job                          |
+| API-04 POST /api/riders/:id/location               | Same rider                                                          | Finite lat/lng in supported GEO range, optional sample sequence      | 200 acknowledgement       | Ignore stale sequence, test offline recovery                         |
+| API-05 POST /api/riders/:id/offers/:offerId/accept | Same rider                                                          | Path IDs, no required body, live offer                               | 200 assignment            | Replay winner result, 409 expired or lost                            |
+| API-06 GET /api/orders/:id                         | Owner, scoped restaurant, assigned rider or permitted admin         | Order ID                                                             | 200 order                 | Test isolation and order fields                                      |
+| API-07 GET /api/orders/:id/track                   | Owning customer                                                     | Order ID, optional Last-Event-ID                                     | 200 text/event-stream     | Reauthorize, latest snapshot then versioned position, status and ETA |
+| API-08 POST /api/eval/actors                       | Evaluation flag only                                                | Exact counts, near and rider_capacity below                          | 200 actors                | Fresh fixtures per call, 404 when disabled                           |
+| API-09 GET /api/riders/:id/offers                  | Same rider                                                          | Rider ID                                                             | 200 offers wrapper        | Poll live own offers only, empty array when none                     |
+| API-10 POST /api/payments/webhook                  | Provider signature, no JWT                                          | Exact body and header below                                          | 200 acknowledgement       | Reject replay 409 and forgery 401                                    |
+| API-11 POST /api/support/ask                       | Owning customer                                                     | Order reference and nonempty question                                | 200 grounded answer       | Read-only tools, no mutations on retry                               |
+| API-12 GET /docs                                   | Public                                                              | No body                                                              | 200 OpenAPI documentation | Check all paths against router                                       |
 
 ## Exact evaluation shapes with illustrative values
 
-API-08 input. Enable on the evaluation deployment via an environment flag (proposed ENABLE_EVAL_ACTORS, default off elsewhere). No bootstrap token required. Isolate evaluation data.
+API-08 input. Enable on the evaluation deployment via an environment flag (ENABLE_EVAL_ENDPOINTS, default off elsewhere). No bootstrap token required. Isolate evaluation data.
 
 ```json
 {
@@ -47,7 +47,11 @@ API-01 response. Return requested counts, generated IDs and usable JWTs for each
 API-09 response
 
 ```json
-{ "offers": [{ "offer_id": "f1", "order_id": "o1" }] }
+{
+  "offers": [
+    { "offer_id": "f1", "order_id": "5a8639fe-8878-4968-85a8-a3dbdd3cc134" }
+  ]
+}
 ```
 
 API-10 input
@@ -56,36 +60,75 @@ API-10 input
 {
   "id": "evt1",
   "type": "payment.succeeded",
-  "data": { "order_id": "o1", "amount": 45000 }
+  "data": {
+    "order_id": "5a8639fe-8878-4968-85a8-a3dbdd3cc134",
+    "amount": 45000
+  }
 }
 ```
 
-Required header exactly `X-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>`. Use the public evaluation-only value `whsec_aiopen_r2_test` through deployment environment configuration (proposed PAYMENT_WEBHOOK_SECRET). Never use this published value in production. Do not commit operational credentials.
+Required header exactly `X-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>`. Use the public evaluation-only value `whsec_aiopen_r2_test` through deployment environment configuration (PAYMENT_WEBHOOK_SECRET). Never use this published value in production. Do not commit operational credentials.
 
 Capture exact bytes before JSON parsing. Authenticate the timestamp text, a literal dot and untouched bytes including whitespace. Validate format and compare equal-length decoded digests in constant time. Reject stale timestamps and duplicate IDs even if correctly signed. See [payment policy](invariants.md).
 
-HOOK-02 minimum order response. Types and units proposed.
+HOOK-02 minimum order response. IDs are UUIDs and monetary values use integer minor units.
 
 ```json
-{ "id": "o1", "status": "PLACED", "total": 45000 }
+{
+  "id": "5a8639fe-8878-4968-85a8-a3dbdd3cc134",
+  "status": "PLACED",
+  "total": 45000
+}
 ```
 
-## Illustrative non-hook requests
+## Orders and status
 
-Proposals only, in order of creation, transition, rider position and support. Derive total server-side in integer minor units. The challenge does not define menu provisioning, item pricing, ID types or timestamp fields.
+POST /api/orders takes a customer Bearer token and a trimmed 1–255 character Idempotency-Key. Use the UUID of a restaurant from the actor response.
 
 ```json
-{ "restaurant_id": "s1", "items": [{ "item_id": "i1", "quantity": 1 }] }
+{
+  "restaurant_id": "042a3981-c817-4623-be3f-73168e8fb0e6",
+  "total": 500,
+  "delivery": { "lat": 23.03, "lng": 72.58 }
+}
 ```
 
-```json
-{ "status": "READY" }
-```
+The challenge supplies no catalog. For evaluation the customer supplies total, a positive integer from 1 to 2147483647 minor units. Payment amount must match exactly. Pickup comes from the restaurant. Omit delivery to use the customer profile. If present supply both coordinates in [-90,90] latitude and [-180,180] longitude. Other fields, including customer ID, payment and status overrides, are rejected.
+
+The validated restaurant UUID, amount and optional coordinates determine the request fingerprint independently of JSON property order. A key is scoped to the customer. Identical retries replay the original HTTP 201 snapshot even after payment or status changes. Changed inputs return 409. Failed transactions reserve nothing.
+
+GET /api/orders/:id returns current order details and the active rider_id or null. Only the owning customer, owning restaurant, currently assigned rider or a read-only admin may retrieve the order. Missing orders return 404. Unrelated actors receive 403.
+
+POST /api/orders/:id/status takes only the target status, e.g. `{"status":"ACCEPTED"}`.
+
+| Actor             | Source                    | Target    | Conditions                                        |
+| ----------------- | ------------------------- | --------- | ------------------------------------------------- |
+| Owning restaurant | PLACED                    | ACCEPTED  | Confirmed payment                                 |
+| Owning restaurant | ACCEPTED                  | READY     | Insert one versioned job atomically               |
+| Assigned rider    | READY                     | PICKED_UP | Active slot                                       |
+| Assigned rider    | PICKED_UP                 | DELIVERED | Release slot once                                 |
+| Owning customer   | PLACED                    | CANCELLED | Invalidate work and retain payment facts          |
+| Owning restaurant | PLACED, ACCEPTED or READY | CANCELLED | Invalidate work, open offers and release any slot |
+
+Admins cannot change status. Illegal sources and repeated authorized changes return 409. Unauthorized actors or targets return 403. The completing rider's delivery retry returns 409 after slot release. Terminal orders cannot advance. Cancellation clears pending or claimed jobs and lease fields, preserves paid_at and never issues refunds. Future workers must lock the order first and recheck version, READY and lease before acting.
+
+## Payment outcomes
+
+POST /api/payments/webhook accepts uncompressed UTF-8 JSON up to 32 KiB without JWT. Sign the literal Unix seconds, a dot and the exact transmitted bytes. Send the digest as 64 hex digits in the header shown above. PAYMENT_WEBHOOK_TOLERANCE_SECONDS defaults to 300 in either direction. Missing configuration returns 503. Invalid or stale signatures return 401 before JSON parsing.
+
+Only payment.succeeded with a nonblank event ID of up to 255 characters without whitespace is accepted. Invalid structure returns 400, unknown order 404 and mismatched amount 409. A first valid payment sets paid_at without changing PLACED and returns 200 with `{"outcome":"confirmed"}`. Reusing a processed event ID returns 409. A different ID after confirmation records a reconciliation event and returns 409 without changing the original payment. A new matching event after cancellation returns 200 with `{"outcome":"reconcile"}` and leaves the order unchanged.
+
+## Proposed future inputs
+
+Rider location and support examples remain provisional.
 
 ```json
 { "lat": 19.076, "lng": 72.8777, "sequence": 42 }
 ```
 
 ```json
-{ "order_id": "o1", "question": "why is it late?" }
+{
+  "order_id": "5a8639fe-8878-4968-85a8-a3dbdd3cc134",
+  "question": "why is it late?"
+}
 ```

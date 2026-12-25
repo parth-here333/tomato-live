@@ -1,3 +1,5 @@
+import { registerWebhook } from "./modules/payments/webhook.js";
+import { registerOrders } from "./modules/orders/routes.js";
 import { notFound, handleError } from "./middleware/http.js";
 import { fileURLToPath } from "node:url";
 import { registerActors } from "./modules/auth/actors.js";
@@ -34,6 +36,8 @@ export function createApp(
       .sendFile(fileURLToPath(import.meta.resolve("../docs/openapi.yaml")));
   });
   if (config?.evalEnabled) registerActors(app, pool, config.jwt);
+  registerWebhook(app, pool, config?.payment);
+  registerOrders(app, pool, config?.jwt);
   app.use(notFound);
   app.use(handleError);
   return app;

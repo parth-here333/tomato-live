@@ -24,6 +24,10 @@ export function readConfig(env = process.env) {
   const port = (name, fallback) => positive(name, fallback, 65535);
   return {
     evalEnabled,
+    payment: {
+      secret: env.PAYMENT_WEBHOOK_SECRET,
+      tolerance: positive("PAYMENT_WEBHOOK_TOLERANCE_SECONDS", 300),
+    },
     jwt: {
       secret: env.JWT_SECRET,
       issuer: env.JWT_ISSUER?.trim() || "tomato",

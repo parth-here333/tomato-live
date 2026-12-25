@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tomato API
-  version: 0.1.0
+  version: 0.2.0
 paths:
   /health:
     get:
@@ -111,14 +111,207 @@ paths:
         "415": { $ref: "#/components/responses/Encoding" }
         "500": { $ref: "#/components/responses/Internal" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /api/orders:
+    post:
+      summary: Create a PLACED order for the authenticated customer
+      description: Identical customer-scoped retries replay the original 201. A changed body under the same key returns 409. Pickup comes from the restaurant. Delivery defaults to the customer profile.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 255, pattern: '\S' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateOrder" }
+            example:
+              restaurant_id: "042a3981-c817-4623-be3f-73168e8fb0e6"
+              total: 500
+              delivery: { lat: 23.03, lng: 72.58 }
+      responses:
+        "201":
+          description: Original order at creation, including on replay
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Missing" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/Encoding" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/orders/{id}:
+    parameters:
+      - $ref: "#/components/parameters/OrderId"
+    get:
+      summary: Read own order as customer, restaurant, active rider or administrative reader
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Current order snapshot including active rider ID or null
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Missing" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/orders/{id}/status:
+    parameters:
+      - $ref: "#/components/parameters/OrderId"
+    post:
+      summary: Advance or cancel an order
+      description: Restaurant accepts paid PLACED orders and marks ACCEPTED orders READY. Assigned rider picks up READY orders and delivers PICKED_UP orders. Customer can cancel PLACED, restaurant through READY. Admin is read-only. Repeated transitions conflict.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status:
+                  {
+                    type: string,
+                    enum: [ACCEPTED, READY, PICKED_UP, DELIVERED, CANCELLED],
+                  }
+            example: { status: ACCEPTED }
+      responses:
+        "200":
+          description: Updated order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Missing" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/Encoding" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/payments/webhook:
+    post:
+      summary: Confirm exact payment independently of restaurant acceptance
+      description: HMAC-SHA256 over ASCII timestamp, a literal period and the exact uncompressed body bytes. Default clock tolerance is 300 seconds either way. Duplicate IDs, mismatched totals and already paid orders return 409. Late payments after cancellation are recorded for reconciliation.
+      security: [{ webhookSignature: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, type, data]
+              properties:
+                id:
+                  {
+                    type: string,
+                    minLength: 1,
+                    maxLength: 255,
+                    pattern: '^[^\s\x00]+$',
+                  }
+                type: { type: string, const: payment.succeeded }
+                data:
+                  type: object
+                  additionalProperties: false
+                  required: [order_id, amount]
+                  properties:
+                    order_id: { type: string, format: uuid }
+                    amount: { $ref: "#/components/schemas/MinorUnits" }
+      responses:
+        "200":
+          description: First payment confirmed or late payment recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [outcome]
+                properties:
+                  outcome: { type: string, enum: [confirmed, reconcile] }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Missing" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/Encoding" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
 components:
+  parameters:
+    OrderId:
+      in: path
+      name: id
+      required: true
+      schema: { type: string, format: uuid }
   securitySchemes:
+    webhookSignature:
+      type: apiKey
+      in: header
+      name: X-Signature
+      description: "t=<unix seconds>,v1=<64 hex digits>"
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
       description: Signed actor token with role and subject ID
   schemas:
+    MinorUnits:
+      type: integer
+      minimum: 1
+      maximum: 2147483647
+      description: Exact positive amount in minor currency units
+    CreateOrder:
+      type: object
+      additionalProperties: false
+      required: [restaurant_id, total]
+      properties:
+        restaurant_id: { type: string, format: uuid }
+        total: { $ref: "#/components/schemas/MinorUnits" }
+        delivery:
+          type: object
+          additionalProperties: false
+          required: [lat, lng]
+          properties:
+            lat: { type: number, minimum: -90, maximum: 90 }
+            lng: { type: number, minimum: -180, maximum: 180 }
+    Order:
+      type: object
+      required:
+        [
+          id,
+          status,
+          total,
+          customer_id,
+          restaurant_id,
+          payment_status,
+          created_at,
+          updated_at,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        status:
+          {
+            type: string,
+            enum: [PLACED, ACCEPTED, READY, PICKED_UP, DELIVERED, CANCELLED],
+          }
+        total: { $ref: "#/components/schemas/MinorUnits" }
+        customer_id: { type: string, format: uuid }
+        restaurant_id: { type: string, format: uuid }
+        rider_id: { type: [string, "null"], format: uuid }
+        payment_status: { type: string, enum: [unconfirmed, confirmed] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
     Count: { type: integer, minimum: 0, maximum: 1000 }
     Actor:
       type: object
@@ -151,7 +344,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     Unauthorized:
-      description: Missing or invalid Bearer token
+      description: Missing or invalid Bearer token or payment signature
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -166,7 +359,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
     Conflict:
-      description: Resource conflict
+      description: Key reuse, state, payment or replay conflict
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }

@@ -81,9 +81,29 @@ Run `ENABLE_EVAL_ENDPOINTS=true npm start` after migration. Send application/jso
 }
 ```
 
-Each category accepts 0–1000 actors, capacity 1–100. Each call creates new profiles. Responses contain arrays named riders, restaurants and customers. Every actor has id and token. Riders also have capacity. Send tokens as `Authorization: Bearer <token>` on future protected routes. JWT_ISSUER defaults to tomato, JWT_AUDIENCE to tomato-api and JWT_TTL_SECONDS to 86400. HS256 and expiry are enforced. No public signup or admin issuance endpoint exists.
+Each category accepts 0–1000 actors, capacity 1–100. Each call creates new profiles. Responses contain arrays named riders, restaurants and customers. Every actor has id and token. Riders also have capacity. Send tokens as `Authorization: Bearer <token>` on protected routes. JWT_ISSUER defaults to tomato, JWT_AUDIENCE to tomato-api and JWT_TTL_SECONDS to 86400. HS256 and expiry are enforced. No public signup or admin issuance endpoint exists.
 
-Application errors use `{"error":{"code":"VALIDATION_ERROR","message":"Invalid request","details":[]}}`. Field errors identify paths and reason codes. JSON routes accept up to 32 KiB. The health and readiness probes keep their existing response bodies. Order and dispatch APIs are pending.
+Application errors use `{"error":{"code":"VALIDATION_ERROR","message":"Invalid request","details":[]}}`. Field errors identify paths and reason codes. JSON routes accept up to 32 KiB. The health and readiness probes keep their existing response bodies. Order creation, reads, status updates and signed payment receipt are available.
+
+### Orders and payments
+
+Send `POST /api/orders` with the customer token, a unique Idempotency-Key and a JSON body such as the following. Replace the restaurant UUID with a generated actor ID.
+
+```json
+{
+  "restaurant_id": "042a3981-c817-4623-be3f-73168e8fb0e6",
+  "total": 500,
+  "delivery": { "lat": 23.03, "lng": 72.58 }
+}
+```
+
+Total uses positive integer minor units. Delivery defaults to the customer profile. Equivalent retries return the original 201. Use `GET /api/orders/:id` for current state.
+
+Set PAYMENT_WEBHOOK_SECRET in the private environment to the challenge test value in [the specification](docs/problem-statement.md) for evaluation only. PAYMENT_WEBHOOK_TOLERANCE_SECONDS defaults to 300. Sign the timestamp, dot and raw body with HMAC-SHA256. Send POST /api/payments/webhook with X-Signature. Payment stays separate from acceptance and repeated events return 409.
+
+Use POST /api/orders/:id/status with the restaurant token and `{"status":"ACCEPTED"}` after payment, then READY. READY atomically enqueues work. No matching worker runs yet. See [permissions, cancellation and webhook details](docs/api-contract.md).
+
+Repeat the isolated end-to-end smoke test with `node --test --test-name-pattern="Phase 2 smoke" tests/order-status.integration.test.js`. It uses local PostgreSQL and HTTP and never calls an external payment service.
 
 - [Progress and audit](docs/progress.md) and [working rules](AGENTS.md)
 - [Authoritative challenge specification](docs/problem-statement.md), [checkpoints](docs/checkpoints.md), [contract audit](docs/api-contract.md) and [evaluation](docs/evaluation.md)

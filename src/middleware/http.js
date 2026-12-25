@@ -77,6 +77,7 @@ function publicError(error) {
 export function handleError(error, req, res, next) {
   if (res.headersSent) return next(error);
   const { status, code, message, details } = publicError(error);
-  if (status === 401) res.set("WWW-Authenticate", "Bearer");
+  if (status === 401 && code === "UNAUTHORIZED")
+    res.set("WWW-Authenticate", "Bearer");
   res.status(status).json({ error: { code, message, details } });
 }
