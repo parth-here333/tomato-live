@@ -42,3 +42,13 @@ E7 · [36-scenario matrix](foundation-coverage.md) records prior assertions and 
 - Each of three waves held 20 requests at a barrier. One query and one ping per wave yielded 20 successes, 20 unavailable responses, then 20 successes. This verifies coalescing and clearing without measuring performance.
 - Tested repeated signals during a pending request, refused new connections, explicit client cleanup, partial initialization failure, structured error redaction and forced exit on a 100 ms test shutdown deadline. Added configurable pool and deadline validation, disabled Redis offline queueing and retained demand-driven reconnects.
 - ARCH-02 remains Verified. No baseline status or ID changes. DEPLOY-03 remains externally blocked. Location persistence remains open for M08. M02 awaits explicit assignment.
+
+## Phase 1 · M02–M04 complete locally
+
+M00 through M01.1 approved. Submission deadline 26 December 2026 at 23:59 IST. M05 awaits assignment.
+
+- E8 · Both SQL versions applied. Repeated db:migrate and db:status confirmed both applied. Real PostgreSQL isolated schemas passed concurrent application, checksum drift, rollback, FK, role, location, money, lifecycle, duplicate event, key, slot, offer and dispatch job constraint tests. EXPLAIN with sequential scans discouraged confirmed index eligibility on empty fixtures. No production performance or dispatch race claims.
+- E9 · JWT and HTTP middleware tests covered four roles, ownership, invalid tokens, issuer, audience, expiry, validation, route-specific JSON, body size and safe errors on isolated test routes. Authentication middleware is ready for future protected routes.
+- E10 · A child server using an isolated schema and ENABLE_EVAL_ENDPOINTS=true returned 100 riders, 10 restaurants and 50 customers. Verified all identities, roles, coordinates, capacity, authorization and clean exit. A separate forced final profile failure left no partial writes. Disabled and repeated calls, zero counts, invalid inputs and GET /docs passed.
+- npm test passed 30/30 including all 17 foundation tests. Separate runs passed 8 unit and 22 integration tests, no failures or skips. db:check reached the local PostgreSQL and Redis services. Foundation failure injection still uses controlled doubles.
+- Of 85 IDs, 10 Verified, 1 Implemented (HOOK-01 awaits deployment verification), 1 In Progress (API-12 awaits final parity), 72 Pending and 1 Blocked (DEPLOY-03 awaits unlock time). No deployment. M08 location persistence remains open.

@@ -38,3 +38,155 @@ paths:
                 required: [status]
                 properties:
                   status: { type: string, const: unavailable }
+  /docs:
+    get:
+      summary: Retrieve this OpenAPI document
+      responses:
+        "200":
+          description: OpenAPI YAML
+          content:
+            text/yaml:
+              schema: { type: string }
+  /api/eval/actors:
+    post:
+      summary: Create evaluation identities when ENABLE_EVAL_ENDPOINTS=true
+      description: No credentials required. Each call creates a fresh batch. Disable outside evaluation.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [riders, restaurants, customers, near, rider_capacity]
+              properties:
+                riders: { $ref: "#/components/schemas/Count" }
+                restaurants: { $ref: "#/components/schemas/Count" }
+                customers: { $ref: "#/components/schemas/Count" }
+                rider_capacity: { type: integer, minimum: 1, maximum: 100 }
+                near:
+                  type: object
+                  additionalProperties: false
+                  required: [lat, lng]
+                  properties:
+                    lat: { type: number, minimum: -90, maximum: 90 }
+                    lng: { type: number, minimum: -180, maximum: 180 }
+            example:
+              riders: 100
+              restaurants: 10
+              customers: 50
+              near: { lat: 23.0225, lng: 72.5714 }
+              rider_capacity: 2
+      responses:
+        "200":
+          description: Persisted profiles and signed JWTs for the requested actors
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [riders, restaurants, customers]
+                properties:
+                  riders:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: "#/components/schemas/Actor"
+                        - type: object
+                          required: [capacity]
+                          properties:
+                            capacity:
+                              { type: integer, minimum: 1, maximum: 100 }
+                  restaurants:
+                    type: array
+                    items: { $ref: "#/components/schemas/Actor" }
+                  customers:
+                    type: array
+                    items: { $ref: "#/components/schemas/Actor" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/Missing" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/Encoding" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Signed actor token with role and subject ID
+  schemas:
+    Count: { type: integer, minimum: 0, maximum: 1000 }
+    Actor:
+      type: object
+      required: [id, token]
+      properties:
+        id: { type: string, format: uuid }
+        token: { type: string, description: Bearer JWT }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                required: [field, reason]
+                properties:
+                  field: { type: string }
+                  reason: { type: string }
+  responses:
+    Invalid:
+      description: Malformed JSON or validation failure
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: Missing or invalid Bearer token
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: Role or owner denied
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Missing:
+      description: Unknown resource or evaluation disabled
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: Resource conflict
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooLarge:
+      description: Request exceeds 32 KiB
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Encoding:
+      description: Unsupported request encoding
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Internal:
+      description: Unexpected server failure
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unavailable:
+      description: Dependency unavailable
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }

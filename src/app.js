@@ -1,6 +1,13 @@
+import { notFound, handleError } from "./middleware/http.js";
+import { fileURLToPath } from "node:url";
+import { registerActors } from "./modules/auth/actors.js";
 import express from "express";
 
-export function createApp(check, isClosing = () => false) {
+export function createApp(
+  check,
+  isClosing = () => false,
+  { pool, config } = {},
+) {
   const app = express();
   app.disable("x-powered-by");
 
@@ -21,5 +28,13 @@ export function createApp(check, isClosing = () => false) {
     res.status(503).json({ status: "unavailable" });
   });
 
+  app.get("/docs", (req, res) => {
+    res
+      .type("text/yaml")
+      .sendFile(fileURLToPath(import.meta.resolve("../docs/openapi.yaml")));
+  });
+  if (config?.evalEnabled) registerActors(app, pool, config.jwt);
+  app.use(notFound);
+  app.use(handleError);
   return app;
 }

@@ -1,8 +1,7 @@
 # Tomato Live
 
 Real-time food delivery backend for the Amazon India AI Open Challenge.
-This development setup provides an Express health endpoint and connection
-checks for PostgreSQL and Redis. The app runs on the host.
+The host runs Express. PostgreSQL stores identities and operational records. Redis is checked for readiness. See the current [OpenAPI document](docs/openapi.yaml).
 
 ## Prerequisites
 
@@ -18,7 +17,8 @@ and curl. Run commands from the project root with Docker running.
    for their health checks. Use `docker compose ps` to inspect their status.
 4. Run `npm run db:check` to test PostgreSQL with SELECT 1 and Redis with
    PING. Expect both services to report OK.
-5. Run `npm run dev` to restart the server automatically on source changes.
+5. Run `npm run db:migrate` and confirm both versions with `npm run db:status`.
+6. Run `npm run dev` to restart the server automatically on source changes.
    In another terminal, run `curl -fsS http://127.0.0.1:3000/health`.
    Expect `{"status":"ok"}`. This checks HTTP only, so you can diagnose
    database connectivity separately.
@@ -27,9 +27,9 @@ and curl. Run commands from the project root with Docker running.
 
 - `npm start` runs the server once without watching files.
 - `npm run lint` checks JavaScript for common mistakes.
-- `npm test` runs the Node test suite with temporary loopback ports and simulated dependency results. No database services are needed.
-- `npm run test:unit` checks configuration, import safety and service behavior.
-- `npm run test:integration` exercises HTTP, child processes and a controlled Redis protocol peer. See [foundation coverage](docs/foundation-coverage.md).
+- `npm test` runs all tests. Use a local development PostgreSQL database with schema creation privileges. Integration tests create and remove only their own random schemas. They need loopback access.
+- `npm run test:unit` checks configuration, import safety, JWTs and service behavior without databases.
+- `npm run test:integration` exercises HTTP, isolated PostgreSQL schemas, child processes and a controlled Redis protocol peer. See [foundation coverage](docs/foundation-coverage.md).
 - `npm run format:check` checks formatting.
 - `npm run format` formats editable files. Prettier ignores the lockfile and original challenge specification.
 - `docker compose logs postgres redis` shows service logs.
@@ -59,11 +59,35 @@ creates its volume. Editing .env later does not reset the stored password.
 
 ## Tomato dispatch project
 
-The server implements `GET /health` and `GET /ready`. See [OpenAPI](docs/openapi.yaml). The feature directories are placeholders. The repository includes a lockfile. For a clean checkout, `npm ci` installs its pinned dependency tree.
+### Evaluation and authentication
+
+GET /docs returns the OpenAPI YAML. POST /api/eval/actors is disabled unless ENABLE_EVAL_ENDPOINTS is exactly true. Enable it only on a controlled evaluation instance. It issues credentials without prior authentication. No admin actors are generated.
+
+Provide JWT_SECRET in the private environment before enabling evaluation. Use a fresh high-entropy signing key of at least 32 characters per environment. For initial setup, if no key is configured, this command appends one without displaying it. Replace a blank entry first if you copied .env.example.
+
+```bash
+node --input-type=module -e 'import {randomBytes} from "node:crypto"; import {appendFileSync} from "node:fs"; appendFileSync(".env", "\nJWT_SECRET="+randomBytes(48).toString("base64url")+"\n")'
+```
+
+Run `ENABLE_EVAL_ENDPOINTS=true npm start` after migration. Send application/json with the following body. Treat returned tokens as credentials.
+
+```json
+{
+  "riders": 100,
+  "restaurants": 10,
+  "customers": 50,
+  "near": { "lat": 23.0225, "lng": 72.5714 },
+  "rider_capacity": 2
+}
+```
+
+Each category accepts 0–1000 actors, capacity 1–100. Each call creates new profiles. Responses contain arrays named riders, restaurants and customers. Every actor has id and token. Riders also have capacity. Send tokens as `Authorization: Bearer <token>` on future protected routes. JWT_ISSUER defaults to tomato, JWT_AUDIENCE to tomato-api and JWT_TTL_SECONDS to 86400. HS256 and expiry are enforced. No public signup or admin issuance endpoint exists.
+
+Application errors use `{"error":{"code":"VALIDATION_ERROR","message":"Invalid request","details":[]}}`. Field errors identify paths and reason codes. JSON routes accept up to 32 KiB. The health and readiness probes keep their existing response bodies. Order and dispatch APIs are pending.
 
 - [Progress and audit](docs/progress.md) and [working rules](AGENTS.md)
 - [Authoritative challenge specification](docs/problem-statement.md), [checkpoints](docs/checkpoints.md), [contract audit](docs/api-contract.md) and [evaluation](docs/evaluation.md)
 - [Architecture](docs/architecture.md), [decisions](docs/decisions.md), [invariants](docs/invariants.md) and [performance plan](docs/performance-plan.md)
 - [Milestones](docs/roadmap.md)
 
-The modular monolith and SSE tracking are approved for planning. Challenge endpoint implementation is pending. See the [design walkthrough](docs/walkthrough.md). Preserve the original specification verbatim by excluding docs/problem-statement.md when formatting.
+The modular monolith and SSE tracking are approved for planning. See the [design walkthrough](docs/walkthrough.md). Preserve the original specification verbatim by excluding docs/problem-statement.md when formatting.

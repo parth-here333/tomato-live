@@ -62,6 +62,7 @@ export async function createServices(
   // Concurrent readiness requests share a single pair of network calls.
   let pending;
   return {
+    pool,
     check() {
       pending ??= probe().finally(() => {
         pending = undefined;

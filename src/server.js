@@ -38,7 +38,9 @@ export async function start(config, initialize = createServices) {
 
   try {
     services = await initialize(config);
-    server = createServer(createApp(services.check, () => closing));
+    server = createServer(
+      createApp(services.check, () => closing, { pool: services.pool, config }),
+    );
     server.listen(config.port, "127.0.0.1");
     await once(server, "listening");
     process.on("SIGINT", shutdown);
