@@ -1,10 +1,10 @@
 # Approved architecture and proposed flows
 
-See [planning approvals](decisions.md). The diagrams describe future behavior.
+See [planning approvals](decisions.md). Support remains planned.
 
 M01 implements two internal operational probes. The server validates settings, owns the client lifetimes and passes a dependency check into the Express app. GET /health handles no database traffic. GET /ready runs both checks in parallel, sharing the in-flight result across simultaneous callers. Later calls retry both services. See [current OpenAPI](openapi.yaml).
 
-The remaining design is planned. PostgreSQL location writes in the diagrams illustrate one candidate pending M08 benchmarking. Preserve feature-based MVC in one deployable Node application. Routes authenticate and validate, controllers translate HTTP, services enforce policies and repositories issue parameterized pg queries on the same transaction client. JSON is the view. Keep module ownership explicit even when a transaction spans modules.
+PostgreSQL stores the latest accepted rider position. Preserve feature-based MVC in one deployable Node application. Routes authenticate and validate, controllers translate HTTP, services enforce policies and repositories issue parameterized pg queries on the same transaction client. JSON is the view. Keep module ownership explicit even when a transaction spans modules.
 
 ## System
 
@@ -19,12 +19,13 @@ flowchart LR
   Pay --> PG
   Offers --> PG
   Locations --> PG
-  PG --> Jobs[Durable jobs and outbox]
+  PG --> Jobs[Durable jobs]
   Jobs --> Worker[Dispatch and expiration worker]
   Worker --> GEO[(Redis GEO and cache)]
   Worker --> PG
-  Jobs --> Publisher[Projection and event relay]
-  Publisher --> GEO
+  Locations --> GEO
+  API --> Publisher[Post-commit Redis Pub/Sub]
+  Gateway --> PG
   Publisher --> Gateway[Tracking and ETA]
   Gateway --> Clients
   API --> Support[Scoped support tools and delay rules]
@@ -84,7 +85,7 @@ flowchart TD
   Timer -->|No| Stop
 ```
 
-The HTTP process never runs matching. A separate worker entry point uses the same code and image. Claim due jobs with SKIP LOCKED, commit the lease, do network work outside locks, then fence stale workers by checking the lease token and order version. Limit retries, record exhausted jobs and allow safe replay. Search near pickup (proposed), expand the candidate set within a configurable maximum radius, filter stale positions, rank by distance then rider ID. A truncated search can miss an eligible rider. Expand before declaring no match. Straight-line distance approximates travel cost.
+The HTTP process never runs matching. A separate worker entry point uses the same code and image. Claim due jobs with SKIP LOCKED, commit the lease, do network work outside locks, then fence stale workers by checking the lease token and order version. Cap retry delays and retain pending work. Search near pickup, expand the candidate set within a configurable maximum radius, filter stale positions, rank by distance then rider ID. A truncated search can miss an eligible rider. Expand before declaring no match. Straight-line distance approximates travel cost.
 
 ## Offer acceptance
 
@@ -94,10 +95,10 @@ sequenceDiagram
   participant A as API
   participant D as PostgreSQL
   R->>A: Accept own offer
-  A->>D: Lock order, rider, offer in order
+  A->>D: Lock order, job, rider and offer
   A->>D: Check clock, state, freshness and free slot
   alt Valid
-    A->>D: Claim slot, assign, close offers and append event
+    A->>D: Claim slot, assign, accept offer and complete job
     D-->>A: Commit
     A-->>R: Recorded result
   else Conflict
@@ -112,18 +113,26 @@ sequenceDiagram
 sequenceDiagram
   participant R as Rider
   participant D as Location service
-  participant P as Storage and relay
+  participant P as PostgreSQL and Redis
   participant G as Tracking gateway
   participant C as Customer
   C->>G: Authenticated order subscription
-  G->>P: Verify ownership and read versioned snapshot
+  G->>P: Read order and check owner
   R->>D: Position sample
-  D->>P: Conditional update and event
-  P-->>G: New committed position
+  D->>P: Conditional update then signal after commit
+  P-->>G: Rider ID signal
   G->>G: Check active assignment and refresh ETA
-  G-->>C: Authorized versioned update
+  G-->>C: Authorized full state
 ```
 
-Use SSE on GET /api/orders/:id/track. Subscribe before reading the snapshot, buffer newer versions, resync after gaps and close on revocation. Coalesce slow consumers to the latest position. Cache only rebuildable projections. Compare location versions on projection writes, reconcile from PostgreSQL after Redis loss. Keep freshness checks authoritative in PostgreSQL.
+GET /api/orders/:id/track shares one subscription per API process while clients are connected. Successful payment, transition, acceptance and location writes signal local watchers and publish an order or rider ID plus process ID to Redis. The separate worker creates offers. Assignment occurs at acceptance. The command connection stays separate from the reconnecting subscriber. Publishers discard excess signals at 256 in flight. No business transaction waits for publication.
 
-ETA uses remaining legs and smoothed speed with a sample timestamp and explicit unknown when inputs are inadequate. Delay rules compare ETA to the promised time when available and expose reasons. Support reads owner-scoped facts via allowlisted tools. Render status directly from those facts and fail closed on unavailable data. Log correlation IDs, transition outcomes, queue age, conflicts and latency without tokens, exact coordinates or payloads. See [decisions](decisions.md) and [safety cases](invariants.md).
+The gateway registers interest before reading, serializes batches of up to 128 orders and schedules another read on changes during a query or a new rider binding. It checks each client's owner against the same PostgreSQL result before sending anything. A rider index fans out to affected orders. A dedicated freshness timer handles silence. Reconciliation every five seconds and after subscription repairs missed changes. Duplicate signals cause no updates when stored state is unchanged.
+
+Heartbeat and reconciliation timers are shared. A blocked client retains one latest pending frame and gets 30 seconds to drain. Disconnect, token expiry, shutdown and terminal states release subscriptions. The last disconnect also closes the dedicated subscriber.
+
+### ETA heuristic
+
+READY uses rider to pickup plus pickup to delivery, with 120 seconds for handling. PICKED_UP uses rider to delivery. Multiply Haversine meters by 1.25 and divide by speed in m/s. Round travel plus handling up to whole seconds and add to database observation time. There is no road graph or traffic feed.
+
+Each watched assignment keeps one movement anchor and speed in memory. Start at 6 m/s. Blend 30% new displacement speed with 70% previous speed, floor 2 m/s. Ignore intervals below one second and reset to fallback on speeds above 20 m/s or long gaps. Displacements below five meters keep the anchor. After 20 seconds of stationary samples ETA is unknown until movement resumes. Restarting or removing the last watcher discards this estimate. No movement history is persisted.

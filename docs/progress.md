@@ -72,3 +72,12 @@ Phase 2 approved. Phase 3 implemented locally and awaiting review.
 - E16 · M11–M12 and TEST-01 verified 30 simultaneous accepts yielding one assignment, capacity two with eight competing orders, deadline and cancellation races, and 30 orders across ten riders and three worker loops. Peak occupancy reached 20. Ten releases let the remaining ten progress. No duplicate assignments, invalid slots, collisions, overbooking or live assignments on cancelled orders. All 12 race tests passed in three additional consecutive runs.
 - 68 tests passed including all 48 baseline tests, 9 unit and 59 integration, zero failures or skips. All three migrations applied. PostgreSQL and Redis checks passed. No dependency changes.
 - 85 checkpoints with 54 Verified, 1 Implemented, 1 In Progress, 28 Pending and 1 Blocked. Tracking, ETA, support, full load evaluation and deployment remain outside this phase.
+
+## Phase 4 · M13–M14 complete locally
+
+Phase 3 approved. Phase 4 awaits supervisor review.
+
+- E17 · Authenticated SSE over real HTTP covered owner isolation, shared riders, five disconnect cycles, heartbeat comments, cancellation and delivery, terminal snapshots, a commit during the first read and rollback suppression. A second API received Redis signals and exited cleanly on SIGTERM. The subscriber recovered after disconnect. Missing signals reconciled from PostgreSQL. A simulated blocked writer retained the newest of 10,000 frames and released its drain listener.
+- E18 · Unit tests checked Haversine boundaries, pickup legs, handling time, speed smoothing, jitter, implausible motion, stationary and unavailable states. An isolated HTTP smoke test with a separate worker followed PLACED through signed payment, assignment, movement, pickup and delivery. Four local ping starts to SSE reads took 11.94, 10.07, 8.25 and 10.39 ms in the final full run. These measurements do not establish production latency. A separate silence test verified the 60-second cutoff without reconciliation or another ping.
+- All 80 tests passed including the previous 68. Separate runs passed 14 unit and 66 integration tests. Zero failures or skips. Three existing migrations applied and both dependency checks passed. No new migrations or dependencies.
+- 85 checkpoints with 61 Verified, 1 Implemented, 1 In Progress, 21 Pending and 1 Blocked. No support, simulator or deployment work in this phase.

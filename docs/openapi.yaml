@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tomato API
-  version: 0.3.0
+  version: 0.4.0
 paths:
   /health:
     get:
@@ -157,6 +157,39 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Order" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Missing" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/orders/{id}/track:
+    parameters:
+      - $ref: "#/components/parameters/OrderId"
+    get:
+      summary: Stream the owning customer's order over SSE
+      description: Each event contains one complete TrackingState JSON object. Reconnect for a snapshot without replay. Events include snapshot, status, assignment, location, completed and cancelled. The stream ends on terminal state or JWT expiry.
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Immediate snapshot followed by committed changes and heartbeat comments
+          headers:
+            Cache-Control:
+              schema: { type: string, const: "no-cache, no-transform" }
+            X-Accel-Buffering:
+              schema: { type: string, const: "no" }
+          content:
+            text/event-stream:
+              schema: { type: string }
+              x-event-data:
+                $ref: "#/components/schemas/TrackingState"
+              example: |+
+                event: snapshot
+                data: {"order_id":"1d05c0f0-0525-4fc3-ae1c-d559e2a92b8b","status":"PLACED","rider":null,"location_updated_at":null,"eta_seconds":null,"estimated_arrival_at":null,"distance_remaining_m":null,"updated_at":"2026-12-26T04:01:44.112Z"}
+
+                event: location
+                data: {"order_id":"1d05c0f0-0525-4fc3-ae1c-d559e2a92b8b","status":"PICKED_UP","rider":{"id":"4f563d49-5619-4d9f-bc77-5d4660899629","lat":23.01,"lng":72},"location_updated_at":"2026-12-26T04:01:44.421Z","distance_remaining_m":1390,"eta_seconds":232,"estimated_arrival_at":"2026-12-26T04:05:36.424Z","updated_at":"2026-12-26T04:01:44.421Z"}
+
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -378,6 +411,37 @@ components:
       bearerFormat: JWT
       description: Signed actor token with role and subject ID
   schemas:
+    TrackingState:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          order_id,
+          status,
+          rider,
+          location_updated_at,
+          eta_seconds,
+          estimated_arrival_at,
+          distance_remaining_m,
+          updated_at,
+        ]
+      properties:
+        order_id: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/Order/properties/status" }
+        rider:
+          type: [object, "null"]
+          description: Null without an active assignment. Coordinates become null at 60 seconds of silence.
+          required: [id, lat, lng]
+          additionalProperties: false
+          properties:
+            id: { type: string, format: uuid }
+            lat: { type: [number, "null"], minimum: -90, maximum: 90 }
+            lng: { type: [number, "null"], minimum: -180, maximum: 180 }
+        location_updated_at: { type: [string, "null"], format: date-time }
+        eta_seconds: { type: [integer, "null"], minimum: 0 }
+        estimated_arrival_at: { type: [string, "null"], format: date-time }
+        distance_remaining_m: { type: [integer, "null"], minimum: 0 }
+        updated_at: { type: string, format: date-time }
     MinorUnits:
       type: integer
       minimum: 1

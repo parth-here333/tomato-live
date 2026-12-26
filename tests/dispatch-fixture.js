@@ -37,7 +37,10 @@ export async function until(check, timeout = 5000) {
   assert.fail("Condition timed out");
 }
 
-export async function dispatchFixture(t, { riders = 2, capacity = 2 } = {}) {
+export async function dispatchFixture(
+  t,
+  { riders = 2, capacity = 2, customers = 1, tracking = {} } = {},
+) {
   const { pool, config, name } = await isolated(t);
   const { redis, geo } = await isolatedGeo(t, config, name);
   const settings = config.dispatch;
@@ -64,7 +67,10 @@ export async function dispatchFixture(t, { riders = 2, capacity = 2 } = {}) {
     }
     next();
   });
-  harness.use(createApp(async () => ({}), undefined, { pool, redis, config }));
+  Object.assign(config.tracking, tracking);
+  const app = createApp(async () => ({}), undefined, { pool, redis, config });
+  harness.use(app);
+  t.after(() => app.locals.tracking.close());
   const request = await serve(t, harness);
   async function call(path, { actor, body, headers = {}, method } = {}) {
     const response = await request("/api/" + path, {
@@ -83,7 +89,7 @@ export async function dispatchFixture(t, { riders = 2, capacity = 2 } = {}) {
       body: {
         riders,
         restaurants: 1,
-        customers: 1,
+        customers,
         rider_capacity: capacity,
         near: { lat: 23, lng: 72 },
       },
@@ -143,6 +149,8 @@ export async function dispatchFixture(t, { riders = 2, capacity = 2 } = {}) {
     await due();
   }
   return {
+    request,
+    gateway: app.locals.tracking,
     pool,
     name,
     config,

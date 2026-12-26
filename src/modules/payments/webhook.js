@@ -107,6 +107,10 @@ export function registerWebhook(app, pool, config) {
       // Keep the reconciliation record even when the payment is a business conflict.
       if (reason === "already_paid")
         throw new ApiError(409, "ALREADY_PAID", "Order already paid");
+      if (outcome === "confirmed")
+        app.locals.tracking.notify(
+          "order:" + req.validated.body.data.order_id.toLowerCase(),
+        );
       res.json({ outcome });
     },
   );

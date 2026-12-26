@@ -1,24 +1,24 @@
 # API contract
 
-[Original contract](problem-statement.md) fixes the paths, Idempotency-Key, hook shapes and signature below, order fields, JWT roles, consistent errors and OpenAPI. SSE is the approved tracking option. GET /docs serves the current specification. Orders, payment receipt, evaluation actors, location and rider offers are implemented. Tracking and support remain planned.
+[Original contract](problem-statement.md) fixes the paths, Idempotency-Key, hook shapes and signature below, order fields, JWT roles, consistent errors and OpenAPI. SSE is the approved tracking option. GET /docs serves the current specification. Orders, payment receipt, evaluation actors, location and rider offers are implemented. Live customer tracking is available. Support remains planned.
 
 ## HTTP conventions
 
 Implementation choices below apply to existing endpoints. Future routes are proposals. Protected routes use Authorization: Bearer with a JWT. JSON bodies use Content-Type: application/json. Validate identifiers, ownership, role and body before effects. Return one error shape, e.g. `{"error":{"code":"VALIDATION_ERROR","message":"Invalid request","details":[]}}`. Use 400 invalid input, 401 invalid identity or signature, 403 forbidden, 404 missing or hidden resource, 409 conflict, 503 unavailable. GET requests are safe to repeat. Admin privileges require explicit policy. No additional required hook fields.
 
-| ID and exact method/path                           | Access                                                              | Input and validation                                                 | Success                   | Repeat behavior and evaluator checks                                 |
-| -------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------- | -------------------------------------------------------------------- |
-| API-02 POST /api/orders                            | Customer                                                            | Required Idempotency-Key, restaurant_id, total and optional delivery | 201 order                 | Replay original result, 409 changed body                             |
-| API-03 POST /api/orders/:id/status                 | Owning restaurant, assigned rider or cancelling customer per policy | Allowed target status and legal source                               | 200 order                 | Reject illegal repeat 409, no duplicate job                          |
-| API-04 POST /api/riders/:id/location               | Same rider                                                          | Latitude ±90, longitude ±180, optional ISO timestamp                 | 200 acknowledgement       | 409 for stale or future samples outside policy                       |
-| API-05 POST /api/riders/:id/offers/:offerId/accept | Same rider                                                          | Path IDs, no required body, live offer                               | 200 assignment            | Replay winner result, 409 expired or lost                            |
-| API-06 GET /api/orders/:id                         | Owner, scoped restaurant, assigned rider or permitted admin         | Order ID                                                             | 200 order                 | Test isolation and order fields                                      |
-| API-07 GET /api/orders/:id/track                   | Owning customer                                                     | Order ID, optional Last-Event-ID                                     | 200 text/event-stream     | Reauthorize, latest snapshot then versioned position, status and ETA |
-| API-08 POST /api/eval/actors                       | Evaluation flag only                                                | Exact counts, near and rider_capacity below                          | 200 actors                | Fresh fixtures per call, 404 when disabled                           |
-| API-09 GET /api/riders/:id/offers                  | Same rider                                                          | Rider ID                                                             | 200 offers wrapper        | Poll live own offers only, empty array when none                     |
-| API-10 POST /api/payments/webhook                  | Provider signature, no JWT                                          | Exact body and header below                                          | 200 acknowledgement       | Reject replay 409 and forgery 401                                    |
-| API-11 POST /api/support/ask                       | Owning customer                                                     | Order reference and nonempty question                                | 200 grounded answer       | Read-only tools, no mutations on retry                               |
-| API-12 GET /docs                                   | Public                                                              | No body                                                              | 200 OpenAPI documentation | Check all paths against router                                       |
+| ID and exact method/path                           | Access                                                              | Input and validation                                                 | Success                   | Repeat behavior and evaluator checks                        |
+| -------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------- | ----------------------------------------------------------- |
+| API-02 POST /api/orders                            | Customer                                                            | Required Idempotency-Key, restaurant_id, total and optional delivery | 201 order                 | Replay original result, 409 changed body                    |
+| API-03 POST /api/orders/:id/status                 | Owning restaurant, assigned rider or cancelling customer per policy | Allowed target status and legal source                               | 200 order                 | Reject illegal repeat 409, no duplicate job                 |
+| API-04 POST /api/riders/:id/location               | Same rider                                                          | Latitude ±90, longitude ±180, optional ISO timestamp                 | 200 acknowledgement       | 409 for stale or future samples outside policy              |
+| API-05 POST /api/riders/:id/offers/:offerId/accept | Same rider                                                          | Path IDs, no required body, live offer                               | 200 assignment            | Replay winner result, 409 expired or lost                   |
+| API-06 GET /api/orders/:id                         | Owner, scoped restaurant, assigned rider or permitted admin         | Order ID                                                             | 200 order                 | Test isolation and order fields                             |
+| API-07 GET /api/orders/:id/track                   | Owning customer                                                     | Order ID                                                             | 200 text/event-stream     | Reauthorize and return the latest snapshot, no event replay |
+| API-08 POST /api/eval/actors                       | Evaluation flag only                                                | Exact counts, near and rider_capacity below                          | 200 actors                | Fresh fixtures per call, 404 when disabled                  |
+| API-09 GET /api/riders/:id/offers                  | Same rider                                                          | Rider ID                                                             | 200 offers wrapper        | Poll live own offers only, empty array when none            |
+| API-10 POST /api/payments/webhook                  | Provider signature, no JWT                                          | Exact body and header below                                          | 200 acknowledgement       | Reject replay 409 and forgery 401                           |
+| API-11 POST /api/support/ask                       | Owning customer                                                     | Order reference and nonempty question                                | 200 grounded answer       | Read-only tools, no mutations on retry                      |
+| API-12 GET /docs                                   | Public                                                              | No body                                                              | 200 OpenAPI documentation | Check all paths against router                              |
 
 ## Exact evaluation shapes with illustrative values
 
@@ -132,3 +132,20 @@ Offer acceptance takes no body and returns assignment_id, order_id and rider_id.
   "question": "why is it late?"
 }
 ```
+
+## Customer tracking
+
+GET `/api/orders/:id/track` requires the owning customer's bearer JWT. Missing or invalid credentials return 401, another role or owner 403, invalid UUID 400 and unknown order 404 before SSE headers. See [curl and browser usage](../README.md#live-customer-tracking).
+
+Each blank-line-delimited event contains a complete state. The first event is snapshot. Subsequent events use status (including payment confirmation), assignment, location, completed or cancelled. ETA travels with the state. Reconnects reauthorize and read current state. There are no event IDs or historical replay. Rapid changes can coalesce.
+
+```text
+event: snapshot
+data: {"order_id":"1d05c0f0-0525-4fc3-ae1c-d559e2a92b8b","status":"PLACED","rider":null,"location_updated_at":null,"eta_seconds":null,"estimated_arrival_at":null,"distance_remaining_m":null,"updated_at":"2026-12-26T04:01:44.112Z"}
+
+event: location
+data: {"order_id":"1d05c0f0-0525-4fc3-ae1c-d559e2a92b8b","status":"PICKED_UP","rider":{"id":"4f563d49-5619-4d9f-bc77-5d4660899629","lat":23.01,"lng":72},"location_updated_at":"2026-12-26T04:01:44.421Z","distance_remaining_m":1390,"eta_seconds":232,"estimated_arrival_at":"2026-12-26T04:05:36.424Z","updated_at":"2026-12-26T04:01:44.421Z"}
+
+```
+
+Times are ISO UTC. updated_at represents the latest contributing order, assignment or location timestamp. location_updated_at is the rider's last server receipt time. At 60 seconds of silence the rider ID remains visible but coordinates, remaining distance and ETA become null. Unassigned orders have null rider and ETA. Delivery clears the rider and returns zero seconds and the delivery timestamp. Cancellation clears the rider and ETA. Both close the connection, including after a terminal initial snapshot. Token expiry also ends the stream.

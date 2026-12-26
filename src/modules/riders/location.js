@@ -1,7 +1,13 @@
 import { ApiError } from "../../middleware/http.js";
 import { positionFields, publishAfterCommit } from "./geo.js";
 
-export async function updateLocation(pool, geo, id, { lat, lng, timestamp }) {
+export async function updateLocation(
+  pool,
+  geo,
+  id,
+  { lat, lng, timestamp },
+  tracking,
+) {
   const { rows } = await pool.query(
     `UPDATE riders SET lat=$2,lng=$3,
       sampled_at=greatest(sampled_at,coalesce($4::timestamptz,statement_timestamp())),
@@ -22,6 +28,7 @@ export async function updateLocation(pool, geo, id, { lat, lng, timestamp }) {
     if (!actor.active) throw new ApiError(403, "FORBIDDEN", "Inactive rider");
     throw new ApiError(409, "LOCATION_TIME", "Outdated or invalid sample time");
   }
+  tracking?.notify("rider:" + id);
   await publishAfterCommit(geo, rows);
   return { lat, lng, received_at: rows[0].last_seen_at };
 }

@@ -24,7 +24,7 @@ export function createTokens({ secret, issuer, audience, ttl }) {
         .setExpirationTime(Math.floor(Date.now() / 1000) + ttl)
         .sign(key);
     },
-    async verify(token) {
+    async verify(token, onExpiry) {
       const { payload } = await jwtVerify(token, key, {
         algorithms: [algorithm],
         issuer,
@@ -33,6 +33,7 @@ export function createTokens({ secret, issuer, audience, ttl }) {
         typ: "JWT",
       });
       const { sub, role } = identity.parse(payload);
+      onExpiry?.(payload.exp * 1000);
       return { id: sub, role };
     },
   };

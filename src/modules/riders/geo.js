@@ -125,7 +125,7 @@ export function createGeo(redis, settings) {
     return redis.eval(evict, 2, keys[0], keys[1], cutoff);
   }
 
-  return { project, search, cleanup, keys };
+  return { connect, project, search, cleanup, keys };
 }
 
 export const positionFields = `id,lat,lng,location_version,

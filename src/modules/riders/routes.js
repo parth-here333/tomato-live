@@ -41,7 +41,13 @@ export function registerRiders(app, pool, geo, config) {
     validate({ body }),
     async (req, res) => {
       res.json(
-        await updateLocation(pool, geo, req.actor.id, req.validated.body),
+        await updateLocation(
+          pool,
+          geo,
+          req.actor.id,
+          req.validated.body,
+          app.locals.tracking,
+        ),
       );
     },
   );
@@ -54,14 +60,14 @@ export function registerRiders(app, pool, geo, config) {
     path + "/offers/:offerId/accept",
     ...own(params.extend({ offerId: z.uuid() })),
     async (req, res) => {
-      res.json(
-        await acceptOffer(
-          pool,
-          req.actor.id,
-          req.validated.params.offerId,
-          config.dispatch.radius,
-        ),
+      const result = await acceptOffer(
+        pool,
+        req.actor.id,
+        req.validated.params.offerId,
+        config.dispatch.radius,
       );
+      app.locals.tracking.notify("order:" + result.order_id);
+      res.json(result);
     },
   );
 }

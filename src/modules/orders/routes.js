@@ -26,6 +26,13 @@ export function registerOrders(app, pool, jwt) {
     : () => {
         throw new ApiError(503, "UNAVAILABLE", "Authentication unavailable");
       };
+  app.get(
+    "/api/orders/:id/track",
+    auth,
+    allowRoles("customer"),
+    validate({ params }),
+    app.locals.tracking.open,
+  );
   app.post(
     "/api/orders",
     auth,
@@ -69,7 +76,9 @@ export function registerOrders(app, pool, jwt) {
     }),
     async (req, res) => {
       const { params, body } = req.validated;
-      res.json(await transition(pool, params.id, req.actor, body.status));
+      const result = await transition(pool, params.id, req.actor, body.status);
+      app.locals.tracking.notify("order:" + params.id);
+      res.json(result);
     },
   );
 }

@@ -7,7 +7,7 @@ import { createServices } from "./config/services.js";
 
 export async function start(config, initialize = createServices) {
   let services;
-  let server;
+  let server, app;
   let closing = false;
 
   async function shutdown() {
@@ -21,6 +21,7 @@ export async function start(config, initialize = createServices) {
     }, config.shutdownTimeoutMs);
 
     try {
+      app?.locals.tracking.close();
       if (server?.listening) {
         await new Promise((resolve) => server.close(resolve));
       }
@@ -38,13 +39,12 @@ export async function start(config, initialize = createServices) {
 
   try {
     services = await initialize(config);
-    server = createServer(
-      createApp(services.check, () => closing, {
-        pool: services.pool,
-        redis: services.redis,
-        config,
-      }),
-    );
+    app = createApp(services.check, () => closing, {
+      pool: services.pool,
+      redis: services.redis,
+      config,
+    });
+    server = createServer(app);
     server.listen(config.port, "127.0.0.1");
     await once(server, "listening");
     process.on("SIGINT", shutdown);

@@ -14,6 +14,14 @@ export function readConfig(env = process.env) {
     return Number(value);
   }
 
+  function decimal(name, fallback, min, max) {
+    const value = Number(env[name] ?? fallback);
+    if (!Number.isFinite(value) || value < min || value > max)
+      throw new Error("Invalid setting: " + name);
+    return value;
+  }
+  const minSpeed = decimal("ETA_MIN_MPS", 2, 0.1, 100);
+  const maxSpeed = decimal("ETA_MAX_MPS", 20, minSpeed, 100);
   const radius = Number(env.DISPATCH_RADIUS_KM ?? 5);
   if (!Number.isFinite(radius) || radius <= 0 || radius > 20000)
     throw new Error("Invalid DISPATCH_RADIUS_KM");
@@ -33,6 +41,15 @@ export function readConfig(env = process.env) {
   const port = (name, fallback) => positive(name, fallback, 65535);
   return {
     evalEnabled,
+    tracking: {
+      heartbeat: positive("TRACK_HEARTBEAT_MS", 15000),
+      reconcile: positive("TRACK_RECONCILE_MS", 5000),
+      factor: decimal("ETA_ROAD_FACTOR", 1.25, 1, 5),
+      speed: decimal("ETA_SPEED_MPS", 6, minSpeed, maxSpeed),
+      minSpeed,
+      maxSpeed,
+      pickup: decimal("ETA_PICKUP_SECONDS", 120, 0, 3600),
+    },
     dispatch: {
       radius,
       namespace,

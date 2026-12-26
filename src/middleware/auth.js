@@ -6,7 +6,9 @@ export function authenticate(tokens) {
     if (!match)
       throw new ApiError(401, "UNAUTHORIZED", "Bearer token required");
     try {
-      req.actor = await tokens.verify(match[1]);
+      req.actor = await tokens.verify(match[1], (expires) => {
+        req.expires = expires;
+      });
     } catch {
       throw new ApiError(401, "UNAUTHORIZED", "Invalid or expired token");
     }

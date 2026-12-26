@@ -17,7 +17,7 @@ and curl. Run commands from the project root with Docker running.
    for their health checks. Use `docker compose ps` to inspect their status.
 4. Run `npm run db:check` to test PostgreSQL with SELECT 1 and Redis with
    PING. Expect both services to report OK.
-5. Run `npm run db:migrate` and confirm both versions with `npm run db:status`.
+5. Run `npm run db:migrate` and confirm all three versions with `npm run db:status`.
 6. Run `npm run dev` to restart the server automatically on source changes.
    In another terminal, run `curl -fsS http://127.0.0.1:3000/health`.
    Expect `{"status":"ok"}`. This checks HTTP only, so you can diagnose
@@ -110,7 +110,7 @@ Repeat the isolated end-to-end smoke test with `node --test --test-name-pattern=
 - [Architecture](docs/architecture.md), [decisions](docs/decisions.md), [invariants](docs/invariants.md) and [performance plan](docs/performance-plan.md)
 - [Milestones](docs/roadmap.md)
 
-The modular monolith and SSE tracking are approved for planning. See the [design walkthrough](docs/walkthrough.md). Preserve the original specification verbatim by excluding docs/problem-statement.md when formatting.
+The API serves SSE tracking alongside the order endpoints. See the [design walkthrough](docs/walkthrough.md). Preserve the original specification verbatim by excluding docs/problem-statement.md when formatting.
 
 ## Rider dispatch
 
@@ -130,3 +130,50 @@ With evaluation enabled, generated riders start online. Send a rider bearer toke
 | DISPATCH_MAX_RETRY_MS | 5000    | Retry ceiling                                              |
 
 Use `node --test tests/dispatch-smoke.integration.test.js` for two signed-payment deliveries through HTTP and a child worker. Run `node --test tests/dispatch-races.integration.test.js` for contention and recovery. Both use disposable PostgreSQL schemas and unique Redis keys. See [walkthrough](docs/walkthrough.md) for observed timings.
+
+## Live customer tracking
+
+Use the owning customer's bearer token and the order UUID. Keep credentials in headers. Start the API and worker as described above.
+
+```bash
+curl -N -H "Authorization: Bearer $CUSTOMER_TOKEN" \
+  "http://127.0.0.1:3000/api/orders/$ORDER_ID/track"
+```
+
+Browser clients can use same-origin fetch with an AbortController. The parser below handles messages split across chunks and ignores heartbeat comments.
+
+```js
+async function track(orderId, token, onState, signal) {
+  const response = await fetch(`/api/orders/${orderId}/track`, {
+    headers: { Authorization: `Bearer ${token}` },
+    signal,
+  });
+  if (!response.ok) throw new Error(`Tracking HTTP ${response.status}`);
+  let buffer = "";
+  for await (const chunk of response.body.pipeThrough(
+    new TextDecoderStream(),
+  )) {
+    buffer += chunk;
+    const frames = buffer.split("\n\n");
+    buffer = frames.pop();
+    for (const frame of frames) {
+      const data = frame.split("\n").find((line) => line.startsWith("data: "));
+      if (data) onState(JSON.parse(data.slice(6)));
+    }
+  }
+}
+```
+
+After a nonterminal disconnect, reconnect with backoff and a valid token for a fresh snapshot. Stop on DELIVERED or CANCELLED. Disable proxy buffering and compression on this route, forward Authorization and set the upstream read timeout above the heartbeat interval. The API sends X-Accel-Buffering set to no.
+
+| Setting            | Default | Meaning                            |
+| ------------------ | ------: | ---------------------------------- |
+| TRACK_HEARTBEAT_MS |   15000 | SSE comment interval               |
+| TRACK_RECONCILE_MS |    5000 | Shared PostgreSQL refresh interval |
+| ETA_ROAD_FACTOR    |    1.25 | Geographic distance multiplier     |
+| ETA_SPEED_MPS      |       6 | Fallback meters per second         |
+| ETA_MIN_MPS        |       2 | Smoothed speed floor               |
+| ETA_MAX_MPS        |      20 | Reject faster movement samples     |
+| ETA_PICKUP_SECONDS |     120 | READY pickup allowance             |
+
+See [event examples](docs/api-contract.md#customer-tracking) and [ETA assumptions](docs/architecture.md#live-tracking). Run `node --test tests/tracking.integration.test.js` for the worker smoke test, SSE lifecycle and recovery checks.

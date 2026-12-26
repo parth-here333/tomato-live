@@ -1,3 +1,4 @@
+import { createGateway } from "./modules/tracking/gateway.js";
 import { createGeo } from "./modules/riders/geo.js";
 import { registerRiders } from "./modules/riders/routes.js";
 import { registerWebhook } from "./modules/payments/webhook.js";
@@ -39,6 +40,13 @@ export function createApp(
   });
   const geo =
     redis && config?.dispatch ? createGeo(redis, config.dispatch) : undefined;
+  app.locals.tracking = createGateway(
+    pool,
+    redis,
+    config,
+    isClosing,
+    geo?.connect,
+  );
   registerRiders(app, pool, geo, config);
   if (config?.evalEnabled) registerActors(app, pool, config.jwt, geo);
   registerWebhook(app, pool, config?.payment);
