@@ -177,3 +177,39 @@ After a nonterminal disconnect, reconnect with backoff and a valid token for a f
 | ETA_PICKUP_SECONDS |     120 | READY pickup allowance             |
 
 See [event examples](docs/api-contract.md#customer-tracking) and [ETA assumptions](docs/architecture.md#live-tracking). Run `node --test tests/tracking.integration.test.js` for the worker smoke test, SSE lifecycle and recovery checks.
+
+## Customer support and operations
+
+POST `/api/support/ask` accepts the owning customer's JWT. Ask about order progress, payment, restaurant acceptance, rider assignment, pickup, ETA or delay. The separate internal GET `/api/admin/orders/:id/delay` requires an existing admin JWT.
+
+```bash
+curl -sS http://127.0.0.1:3000/api/support/ask \
+  -H "Authorization: Bearer $CUSTOMER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d "{\"order_id\":\"$ORDER_ID\",\"question\":\"Why is it late?\"}"
+```
+
+For offline use set `AI_ENABLED=false` or leave `GEMINI_API_KEY` empty. Supported questions still use authorized PostgreSQL tools with `source: fallback`. For live use set the key in the ignored local .env only after verifying the project's unbilled Free Tier in Google AI Studio. Never share the key. Defaults are `AI_ENABLED=true`, `AI_PROVIDER=gemini`, `GEMINI_MODEL=gemini-3.5-flash-lite` and `AI_TIMEOUT_MS=8000`. The API cannot infer billing status from a key. Check [model support](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) and [pricing and data use](https://ai.google.dev/gemini-api/docs/pricing) before enabling. Free quotas and regional availability vary.
+
+Run `node --test tests/support*.test.js` for offline provider simulations with isolated PostgreSQL and Redis. Only after confirming free access, `node --env-file=.env scripts/verify-support.js --confirmed-free-tier` runs two live questions on a synthetic READY order. It reports tool names, source, facts and latency and fails on fallback. It is excluded from normal tests.
+
+See [support contract](docs/api-contract.md#customer-support) and [tool and delay policies](docs/architecture.md#support-and-delay-analysis).
+
+## Isolated simulator and capacity checks
+
+Start local PostgreSQL and Redis and configure the ignored .env as above. The simulator requires both host settings to be loopback IP literals, PostgreSQL schema creation privileges and an available ephemeral port. It starts its own API and two worker processes. It never accepts a target URL. No existing API or worker is required.
+
+| Command                       | Workload                                                                                     |
+| ----------------------------- | -------------------------------------------------------------------------------------------- |
+| `npm run simulate:smoke`      | 8 orders, 5 riders                                                                           |
+| `npm run simulate`            | G2 with 200 orders over 40 seconds, 100 moving riders, 10 restaurants, 200 customers         |
+| `npm run benchmark`           | 300 open-loop starts over 120 seconds, 100 riders, capacity 2 and five-second pings          |
+| `npm run simulate:saturation` | 300 orders over 20 seconds, hold completions until 200 slots are full, then deliver normally |
+
+For a custom run use `npm run simulate -- --seed=42 --orders=60 --riders=30 --seconds=30 --subscribers=5 --workers=2 --drain=120`. The benchmark fixes the official order count, rider count, capacity, arrival window and ping interval. Each command uses a unique temporary schema and Redis namespace. Only fixture resources are cleaned up. Rate counters expire by TTL. AI is disabled. JSON reports in `benchmarks/results/` contain aggregated timings and audits. A failed audit, missing tracking event, failed request or incomplete drain produces a nonzero exit.
+
+See [the run report](docs/benchmarks/phase6-summary.md) for measured results and [methodology](docs/performance-plan.md) for movement and timing assumptions.
+
+## Redis request quotas
+
+All API routes use atomic fixed windows. Health, readiness and docs are exempt. Keep the same namespace and settings across replicas. Defaults are in .env.example. See [quota policy](docs/api-contract.md#request-quotas) for identity, reset and outage behavior. A direct reverse proxy shares one IP bucket for public endpoints because forwarded IP headers are ignored.

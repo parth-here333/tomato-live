@@ -21,3 +21,7 @@ Weights follow the authoritative challenge checklist. Scores unassessed. No eval
 - DEPLOY-03 awaits official unlock time with timezone. Compare GitHub creation strictly after unlock. Recheck public visibility at submission.
 - M24 after approval verify deployment, /docs, enabled evaluation flag, actor tokens, rider polling, signed webhook using the specified evaluation environment value and order JSON. Retain redacted traces. No deployment or live bonus verified.
 - M25 rehearse [three walkthrough answers](walkthrough.md) using real race, expiry and load results.
+
+## Phase 6 local evidence
+
+The [run report](benchmarks/phase6-summary.md) separates G2, the 120-second arrival window, the delivery drain and a deliberate capacity hold. These are local results, with no evaluator score or deployment claim. G1 now covers repeated lifecycle retries and a negative control for historical overlap detection. The API exposes Redis quotas locally. Live bonus eligibility still requires a deployed endpoint demonstrating limits, reset and legitimate traffic. Live Gemini verification remains separate under AI-01.

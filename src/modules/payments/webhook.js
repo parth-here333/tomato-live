@@ -96,6 +96,7 @@ async function processPayment(pool, event) {
 export function registerWebhook(app, pool, config) {
   app.post(
     "/api/payments/webhook",
+    app.locals.limit("webhook"),
     express.raw({ type: () => true, limit: "32kb", inflate: false }),
     signedBody(config),
     validate({ body: eventSchema }),

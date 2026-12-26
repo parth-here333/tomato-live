@@ -5,7 +5,8 @@ import { createServer, createConnection } from "node:net";
 import { createRedis } from "../src/config/redis.js";
 import { once } from "node:events";
 import { dispatchFixture, until } from "./dispatch-fixture.js";
-import { expectCode } from "./order-fixture.js";
+import { audit as historyAudit } from "../scripts/simulator/audit.js";
+import { expectCode, signed, paymentEvent } from "./order-fixture.js";
 import { claim } from "../src/queues/jobs.js";
 import { processJob } from "../src/modules/dispatch/process.js";
 import { createGeo, repairLocations } from "../src/modules/riders/geo.js";
@@ -446,3 +447,74 @@ test("no supply never abandons a READY order and a lone expired rider can enter 
   assert.notEqual(next.offer_id, offer);
   assert.equal(next.order_id, id);
 });
+
+test(
+  "overlapping retries from creation to release preserve history through slot reuse",
+  { timeout: 20000 },
+  async (t) => {
+    const f = await dispatchFixture(t, { riders: 1, capacity: 1 });
+    const [rider] = f.actors.riders;
+    async function burst(action, status = 200) {
+      f.barrier(12);
+      const replies = await Promise.all(Array.from({ length: 12 }, action));
+      assert.ok(replies.every((r) => [status, 409].includes(r.code)));
+      return replies.filter((r) => r.code === status).map((r) => r.data);
+    }
+    for (let round = 0; round < 2; round++) {
+      const key = randomUUID();
+      const created = await burst(
+        () =>
+          f.call("orders", {
+            actor: f.customer,
+            headers: { "Idempotency-Key": key },
+            body: { total: 500, restaurant_id: f.restaurant.id },
+          }),
+        201,
+      );
+      assert.equal(created.length, 12);
+      const [{ id }] = created;
+      assert.ok(created.every((o) => o.id === id));
+      const payment = signed(f, paymentEvent(id));
+      assert.equal(
+        (await burst(() => f.call("payments/webhook", payment))).length,
+        1,
+      );
+      await expectCode(f.change(id, "ACCEPTED"), 200);
+      assert.equal((await burst(() => f.change(id, "READY"))).length, 1);
+      const [offer] = await Promise.all([f.batch(), f.batch(), f.batch()]).then(
+        (b) => b.flat(),
+      );
+      assert.equal(offer, "offered");
+      const [{ offer_id }] = await pending(f, rider);
+      const wins = await burst(() => f.accept(rider, offer_id));
+      assert.equal(wins.length, 12);
+      assert.equal(new Set(wins.map((w) => w.assignment_id)).size, 1);
+      await expectCode(f.change(id, "PICKED_UP", rider), 200);
+      assert.equal(
+        (await burst(() => f.change(id, "DELIVERED", rider))).length,
+        1,
+      );
+      const result = await historyAudit(f.pool);
+      assert.equal(result.peak, 1);
+      assert.ok(result.ok, JSON.stringify(result));
+    }
+    assert.equal(
+      (
+        await f.rows(
+          "SELECT id FROM rider_assignments WHERE slot=1 AND released_at IS NOT NULL",
+        )
+      ).length,
+      2,
+    );
+    // Negative control in this disposable schema. Make the two already
+    // released intervals overlap without changing current occupancy.
+    await f.rows(
+      "UPDATE rider_assignments SET released_at=statement_timestamp()",
+    );
+    const invalid = await historyAudit(f.pool);
+    assert.equal(invalid.ok, false);
+    assert.equal(invalid.violations.overlapping_slots, 1);
+    assert.ok(invalid.violations.capacity_violations > 0);
+    assert.equal(invalid.violations.duplicate_active, 0);
+  },
+);

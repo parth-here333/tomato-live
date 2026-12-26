@@ -17,13 +17,13 @@ const body = z.strictObject({
   rider_capacity: z.int().min(1).max(100),
 });
 
-function nearby(value, bound) {
+function nearby(value, bound, random) {
   const low = Math.max(-bound, value - 0.005);
   const high = Math.min(bound, value + 0.005);
-  return low + Math.random() * (high - low);
+  return low + random() * (high - low);
 }
 
-async function generate(pool, tokens, input, geo) {
+async function generate(pool, tokens, input, geo, random) {
   const rows = [];
   const result = { riders: [], restaurants: [], customers: [] };
   for (const role of ["rider", "restaurant", "customer"]) {
@@ -33,8 +33,8 @@ async function generate(pool, tokens, input, geo) {
       rows.push({
         id,
         role,
-        lat: nearby(input.near.lat, 90),
-        lng: nearby(input.near.lng, 180),
+        lat: nearby(input.near.lat, 90, random),
+        lng: nearby(input.near.lng, 180, random),
       });
       return id;
     });
@@ -87,14 +87,21 @@ async function generate(pool, tokens, input, geo) {
   return result;
 }
 
-export function registerActors(app, pool, jwt, geo) {
+export function registerActors(app, pool, jwt, geo, random = Math.random) {
   const tokens = createTokens(jwt);
   app.post(
     "/api/eval/actors",
+    app.locals.limit("actors"),
     jsonBody,
     validate({ body }),
     async (req, res) => {
-      const result = await generate(pool, tokens, req.validated.body, geo);
+      const result = await generate(
+        pool,
+        tokens,
+        req.validated.body,
+        geo,
+        random,
+      );
       res.set("Cache-Control", "no-store").json(result);
     },
   );

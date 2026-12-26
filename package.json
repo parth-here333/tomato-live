@@ -14,7 +14,11 @@
     "format:check": "prettier --check .",
     "db:migrate": "node --env-file=.env src/db/migrate.js",
     "db:status": "node --env-file=.env src/db/migrate.js status",
-    "db:check": "node --env-file=.env src/check-connections.js"
+    "db:check": "node --env-file=.env src/check-connections.js",
+    "simulate": "node --env-file=.env scripts/simulator/index.js simulate",
+    "benchmark": "node --env-file=.env scripts/simulator/index.js benchmark",
+    "simulate:smoke": "node --env-file=.env scripts/simulator/index.js smoke",
+    "simulate:saturation": "node --env-file=.env scripts/simulator/index.js saturation"
   },
   "type": "module",
   "engines": {

@@ -1,6 +1,6 @@
 # Approved architecture and proposed flows
 
-See [planning approvals](decisions.md). Support remains planned.
+See [planning approvals](decisions.md). Customer support and operations use read-only order snapshots.
 
 M01 implements two internal operational probes. The server validates settings, owns the client lifetimes and passes a dependency check into the Express app. GET /health handles no database traffic. GET /ready runs both checks in parallel, sharing the in-flight result across simultaneous callers. Later calls retry both services. See [current OpenAPI](openapi.yaml).
 
@@ -136,3 +136,31 @@ Heartbeat and reconciliation timers are shared. A blocked client retains one lat
 READY uses rider to pickup plus pickup to delivery, with 120 seconds for handling. PICKED_UP uses rider to delivery. Multiply Haversine meters by 1.25 and divide by speed in m/s. Round travel plus handling up to whole seconds and add to database observation time. There is no road graph or traffic feed.
 
 Each watched assignment keeps one movement anchor and speed in memory. Start at 6 m/s. Blend 30% new displacement speed with 70% previous speed, floor 2 m/s. Ignore intervals below one second and reset to fallback on speeds above 20 m/s or long gaps. Displacements below five meters keep the anchor. After 20 seconds of stationary samples ETA is unknown until movement resumes. Restarting or removing the last watcher discards this estimate. No movement history is persisted.
+
+## Support and delay analysis
+
+The API authenticates, validates and checks customer ownership before inference. It extracts English order vocabulary, removes UUIDs and excludes order records, coordinates and JWTs from provider input. One Google [generateContent request](https://aistudio.google.com/api-reference/generate-content/generate-content) uses native function declarations and ANY mode. The plan must contain one to four distinct allowlisted function calls with empty arguments. No further model turn is needed. Model prose is discarded.
+
+The server binds the original actor and order and checks ownership again in a single PostgreSQL statement after inference. No database locks span network calls. The four tools project that consistent snapshot.
+
+- `get_order_status` supplies lifecycle, payment and active assignment facts.
+- `get_order_tracking` supplies freshness, distance and ETA. It reuses the local SSE estimate for the same fresh assignment, status and location version. Otherwise the shared estimator starts at fallback speed.
+- `get_order_timeline` returns lifecycle timestamps and the most recent assignment timestamp.
+- `get_delay_analysis` applies the same classifier as the admin endpoint.
+
+Status and tracking always run once for response fields. Delay questions require the delay tool. The backend adds required reads and deduplicates them. Only backend templates render facts. Disabled or missing configuration, provider errors, timeouts and invalid calls select the same authorized local tools. Logs contain fixed fallback categories or validated model and function names. The total support deadline allows five seconds beyond the provider budget for database and request work.
+
+### Internal thresholds
+
+These are engineering assumptions in seconds. They identify time spent in the current stage and establish no contractual delivery deadline or physical cause.
+
+| Stage start                     | Environment variable      | Default | Classification at or above threshold     |
+| ------------------------------- | ------------------------- | ------: | ---------------------------------------- |
+| Placement without payment       | DELAY_PAYMENT_SECONDS     |     300 | PAYMENT_PENDING                          |
+| Payment before acceptance       | DELAY_ACCEPTANCE_SECONDS  |     180 | RESTAURANT_ACCEPTANCE_PENDING            |
+| Acceptance before READY         | DELAY_PREPARATION_SECONDS |    1200 | RESTAURANT_PREPARATION_DELAY             |
+| READY without active assignment | DELAY_ASSIGNMENT_SECONDS  |     120 | WAITING_FOR_RIDER or RIDER_OFFER_EXPIRED |
+| Active assignment before pickup | DELAY_PICKUP_SECONDS      |     600 | RIDER_PICKUP_DELAY                       |
+| Pickup before delivery          | DELAY_DELIVERY_SECONDS    |    1800 | DELIVERY_DELAY                           |
+
+Terminal orders return NOT_APPLICABLE. Missing or invalid stage timing returns INSUFFICIENT_DATA. Both use null delayed. For a measured overrun, the stage wins. An expired offer takes priority over generic assignment waiting, including open offers already past their deadline. Evidence retains offer count, latest offer and expiration times, dispatch attempts, assignment, payment and location facts. Below the threshold a silent assigned rider produces RIDER_LOCATION_STALE with delayed false. Otherwise the result is NO_DELAY_DETECTED. No traffic, weather, staffing or refund conclusions are inferred.

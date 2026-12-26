@@ -1,6 +1,6 @@
 # Capacity plan
 
-Challenge figures plus proposed scaling scenarios. Calculations assume uniform arrivals and one sample per active rider every five seconds. These are estimates. No benchmark has run.
+Challenge figures plus proposed scaling scenarios. Calculations assume uniform arrivals and one sample per active rider every five seconds. These are planning estimates. See the [local measurements](benchmarks/phase6-summary.md).
 
 | Stream        | Calculation     | Mean rate      |
 | ------------- | --------------- | -------------- |
@@ -12,7 +12,7 @@ Challenge figures plus proposed scaling scenarios. Calculations assume uniform a
 
 Logical writes exclude indexes, WAL, events, Redis projection and client fan-out. Synchronized devices can send a full fleet in one second. A 60 s silence spans 12 reporting intervals. Exclude at the boundary even if cleanup lags. A 30 s offer window spans six intervals. At 2.5 eligible orders/s, a full first timeout window can leave 75 outstanding offers before retries.
 
-100 available riders × 2 slots = 200 concurrent assignments assuming empty riders. If all 300 become eligible and nobody finishes, at least 100 must wait. Delivery atomically releases one slot and wakes pending matching. Serving all 300 requires at least 100 slot releases with reuse, potentially more under uneven demand. Saturation at 2.5 assignments/s would take 80 s without releases. Sustaining that rate with 200 slots requires mean occupancy at most 80 s per assignment under ideal utilization. Never count an HTTP creation as a match.
+100 available riders × 2 slots = 200 concurrent assignments assuming empty riders. If all 300 become eligible and nobody finishes, at least 100 must wait. Delivery atomically releases one slot for pending retries. Serving all 300 requires at least 100 slot releases with reuse, potentially more under uneven demand. Saturation at 2.5 assignments/s would take 80 s without releases. Sustaining that rate with 200 slots requires mean occupancy at most 80 s per assignment under ideal utilization. Never count an HTTP creation as a match.
 
 ## Proposed experiment and targets
 
@@ -29,4 +29,20 @@ Keep G2 (200 orders and 100 moving riders, M18) separate from the evaluator (300
 - Count distinct committed order IDs versus attempted and successful HTTP calls. Join job, offer and assignment observations by order version. Measure queue latency from due time to claim, READY to first offer and READY to accepted assignment. Report unmatched orders separately to expose censored waits.
 - Sample occupied slots / configured slots over time. Reconstruct overlapping assignment intervals per order and rider from committed history. Count double assignments and capacity violations even when later released. Count expirations, waiting READY orders without a winner, terminal deliveries and releases.
 - Report accepted pings/s, PostgreSQL writes/s and Redis updates/s separately. Compare synchronized bursts with staggered 5-second clients. At 10,000 riders profile 2,000 logical writes/s plus relay overhead. If saturated, evaluate batched projection writes and coalescing with explicit crash-loss and freshness tests.
-- Correlate location version to subscriber receipt. Use a shared monotonic harness clock for end-to-end measurements and database timestamps for queue intervals. Record p50, p95 and p99 for each latency distribution, sample counts, timeouts and errors. No results exist yet.
+- Correlate location version to subscriber receipt. Use a shared monotonic harness clock for end-to-end measurements and database timestamps for queue intervals. Record p50, p95 and p99 for each latency distribution, sample counts, timeouts and errors.
+
+## Phase 6 measurement method
+
+The local runner uses a new PostgreSQL schema, a unique Redis namespace and isolated API and worker processes. It generates actors through HTTP. A seeded random source controls evaluation geography and another controls order routes. UUIDs, scheduling and race outcomes vary. The simulator reads starting coordinates with a SELECT because the actor contract returns identities and tokens only. Every business mutation uses authenticated HTTP or a signed synthetic webhook.
+
+Orders start on absolute monotonic deadlines without awaiting earlier responses. The benchmark schedules starts from 0 through 119.6 seconds at 400 ms spacing. The window snapshot is a single SQL statement at the 120-second boundary. READY and picked-up counts are cumulative. Waiting includes unassigned READY orders with valid offers. Backlog counts live jobs without valid offers. Retries count claims beyond the first, including reclaims. The drain clock includes the window query and remaining delivery work until rider loops stop. Actor setup, final audits and process shutdown are outside the workload clock.
+
+Riders start at their generated positions. Five-second ping schedules and 1.5-second offer polls are staggered. Full riders suspend polling. Idle riders follow small arcs. Occupied riders work in acceptance order, one pickup and delivery at a time, with straight-line steps capped at 12 simulated m/s and 6 simulated seconds per wall second. Flags --speed and --acceleration adjust journey time. The 30-second offer and 60-second freshness limits use real database time. This accelerated workload measures event delivery and dispatch, not geographic ETA accuracy.
+
+Nearest-rank percentiles use sorted sample at ceil(p × n), counted from one. HTTP samples include body decoding except SSE opens. Tracking matches order and server receipt timestamp, checks coordinates and measures ping start through event read on the same monotonic clock. PostgreSQL timestamps measure READY to first offer and assignment. The full-capacity split uses historical active slots at READY. Below full occupancy does not guarantee nearby available supply because reservations, distance and freshness also matter.
+
+The read-only audit uses half-open occupancy intervals, pairwise overlap checks, and an event sweep by rider and fleet. It checks legal histories, payment confirmations, mapped idempotency records, terminal releases and recoverable READY orders. Results are local observations with one run per full scenario. The multi-trial scaling and day-long sustainability proposals above remain future work.
+
+### Observed local capacity
+
+The 120-second run created 2.5 orders/s with no dispatch backlog lacking valid offers at cutoff. It delivered 207 orders during arrivals and finished the remaining 93 during the drain. This exceeds the arithmetic daily mean of 0.579 arrivals/s for a short interval. It cannot validate 50,000 sustained daily deliveries. That would require a longer run with realistic journeys, storage growth, changing supply and concurrent subscriber load. The [run report](benchmarks/phase6-summary.md) includes the exact conditions.

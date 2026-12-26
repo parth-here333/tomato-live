@@ -1,0 +1,82 @@
+{
+  "date": "2026-12-26",
+  "scope": "Isolated local HTTP, default quotas, no Gemini. Single full trial per workload.",
+  "versions": {
+    "postgres": "16.16",
+    "redis": "7.4.12",
+    "node": "v24.16.0"
+  },
+  "host": {
+    "cpu": "13th Gen Intel(R) Core(TM) i7-13650HX",
+    "cores": 20,
+    "memoryBytes": 16431529984,
+    "os": "linux 7.0.0-44-generic"
+  },
+  "runs": [
+    {
+      "file": "benchmark-1798259383733.json",
+      "command": "npm run benchmark",
+      "passed": true,
+      "windowMs": 120001.111,
+      "drainMs": 57852.314,
+      "submitted": 300,
+      "deliveredAtCutoff": 207,
+      "deliveredFinal": 300,
+      "peakActive": 92,
+      "failedRequests": 0,
+      "violationCount": 0
+    },
+    {
+      "file": "saturation-1798259504085.json",
+      "command": "npm run simulate:saturation",
+      "passed": true,
+      "windowMs": 20000.67,
+      "drainMs": 93739.647,
+      "submitted": 300,
+      "deliveredAtCutoff": 0,
+      "deliveredFinal": 300,
+      "peakActive": 200,
+      "failedRequests": 0,
+      "violationCount": 0
+    },
+    {
+      "file": "simulate-1798259194040.json",
+      "command": "npm run simulate",
+      "passed": true,
+      "windowMs": 40000.574,
+      "drainMs": 67105.39,
+      "submitted": 200,
+      "deliveredAtCutoff": 70,
+      "deliveredFinal": 200,
+      "peakActive": 129,
+      "failedRequests": 0,
+      "violationCount": 0
+    },
+    {
+      "file": "smoke-1798259088638.json",
+      "command": "npm run simulate:smoke -- --drain=60",
+      "passed": false,
+      "windowMs": 3998.535,
+      "drainMs": 60035.614,
+      "submitted": 8,
+      "deliveredAtCutoff": 0,
+      "deliveredFinal": 7,
+      "peakActive": 8,
+      "failedRequests": 0,
+      "violationCount": 0
+    },
+    {
+      "file": "smoke-1798259492585.json",
+      "command": "npm run simulate:smoke",
+      "passed": true,
+      "windowMs": 4000.508,
+      "drainMs": 60574.471,
+      "submitted": 8,
+      "deliveredAtCutoff": 0,
+      "deliveredFinal": 8,
+      "peakActive": 8,
+      "failedRequests": 0,
+      "violationCount": 0
+    }
+  ]
+}

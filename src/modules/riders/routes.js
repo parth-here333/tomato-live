@@ -37,6 +37,7 @@ export function registerRiders(app, pool, geo, config) {
   app.post(
     path + "/location",
     ...own(),
+    app.locals.limit("location"),
     jsonBody,
     validate({ body }),
     async (req, res) => {
@@ -51,14 +52,20 @@ export function registerRiders(app, pool, geo, config) {
       );
     },
   );
-  app.get(path + "/offers", ...own(), async (req, res) => {
-    res
-      .set("Cache-Control", "no-store")
-      .json(await listOffers(pool, req.actor.id, config.dispatch.radius));
-  });
+  app.get(
+    path + "/offers",
+    ...own(),
+    app.locals.limit("offers"),
+    async (req, res) => {
+      res
+        .set("Cache-Control", "no-store")
+        .json(await listOffers(pool, req.actor.id, config.dispatch.radius));
+    },
+  );
   app.post(
     path + "/offers/:offerId/accept",
     ...own(params.extend({ offerId: z.uuid() })),
+    app.locals.limit("accept"),
     async (req, res) => {
       const result = await acceptOffer(
         pool,

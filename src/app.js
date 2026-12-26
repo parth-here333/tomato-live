@@ -1,3 +1,5 @@
+import { limiter } from "./middleware/limits.js";
+import { registerSupport } from "./modules/support/routes.js";
 import { createGateway } from "./modules/tracking/gateway.js";
 import { createGeo } from "./modules/riders/geo.js";
 import { registerRiders } from "./modules/riders/routes.js";
@@ -11,7 +13,7 @@ import express from "express";
 export function createApp(
   check,
   isClosing = () => false,
-  { pool, config, redis } = {},
+  { pool, config, redis, supportProvider } = {},
 ) {
   const app = express();
   app.disable("x-powered-by");
@@ -40,6 +42,8 @@ export function createApp(
   });
   const geo =
     redis && config?.dispatch ? createGeo(redis, config.dispatch) : undefined;
+  app.set("trust proxy", false);
+  app.locals.limit = limiter(redis, geo?.connect, config);
   app.locals.tracking = createGateway(
     pool,
     redis,
@@ -48,9 +52,11 @@ export function createApp(
     geo?.connect,
   );
   registerRiders(app, pool, geo, config);
-  if (config?.evalEnabled) registerActors(app, pool, config.jwt, geo);
+  if (config?.evalEnabled)
+    registerActors(app, pool, config.jwt, geo, config.actorRandom);
   registerWebhook(app, pool, config?.payment);
   registerOrders(app, pool, config?.jwt);
+  registerSupport(app, pool, config, supportProvider);
   app.use(notFound);
   app.use(handleError);
   return app;

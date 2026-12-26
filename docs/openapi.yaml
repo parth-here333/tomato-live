@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tomato API
-  version: 0.4.0
+  version: 0.6.0
 paths:
   /health:
     get:
@@ -79,6 +79,7 @@ paths:
               near: { lat: 23.0225, lng: 72.5714 }
               rider_capacity: 2
       responses:
+        "429": { $ref: "#/components/responses/RateLimited" }
         "200":
           description: Persisted profiles and signed JWTs for the requested actors
           content:
@@ -131,6 +132,7 @@ paths:
               total: 500
               delivery: { lat: 23.03, lng: 72.58 }
       responses:
+        "429": { $ref: "#/components/responses/RateLimited" }
         "201":
           description: Original order at creation, including on replay
           content:
@@ -152,6 +154,7 @@ paths:
       summary: Read own order as customer, restaurant, active rider or administrative reader
       security: [{ bearerAuth: [] }]
       responses:
+        "429": { $ref: "#/components/responses/RateLimited" }
         "200":
           description: Current order snapshot including active rider ID or null
           content:
@@ -171,6 +174,7 @@ paths:
       description: Each event contains one complete TrackingState JSON object. Reconnect for a snapshot without replay. Events include snapshot, status, assignment, location, completed and cancelled. The stream ends on terminal state or JWT expiry.
       security: [{ bearerAuth: [] }]
       responses:
+        "429": { $ref: "#/components/responses/RateLimited" }
         "200":
           description: Immediate snapshot followed by committed changes and heartbeat comments
           headers:
@@ -219,6 +223,7 @@ paths:
                   }
             example: { status: ACCEPTED }
       responses:
+        "429": { $ref: "#/components/responses/RateLimited" }
         "200":
           description: Updated order
           content:
@@ -263,6 +268,7 @@ paths:
                     order_id: { type: string, format: uuid }
                     amount: { $ref: "#/components/schemas/MinorUnits" }
       responses:
+        "429": { $ref: "#/components/responses/RateLimited" }
         "200":
           description: First payment confirmed or late payment recorded
           content:
@@ -302,6 +308,7 @@ paths:
                   format: date-time
                   description: Must advance sample time and fall between 60 seconds behind and 5 seconds ahead of database time.
       responses:
+        "429": { $ref: "#/components/responses/RateLimited" }
         "200":
           description: Latest position with server receipt time
           content:
@@ -330,6 +337,7 @@ paths:
       summary: List own eligible pending offers
       security: [{ bearerAuth: [] }]
       responses:
+        "429": { $ref: "#/components/responses/RateLimited" }
         "200":
           description: Live offers only, possibly empty
           content:
@@ -366,6 +374,7 @@ paths:
       summary: Accept own offer before its 30-second deadline
       security: [{ bearerAuth: [] }]
       responses:
+        "429": { $ref: "#/components/responses/RateLimited" }
         "200":
           description: Assignment or original successful result on retry
           content:
@@ -383,6 +392,67 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Missing" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/support/ask:
+    post:
+      summary: Ask about the authenticated customer's order
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [order_id, question]
+              additionalProperties: false
+              properties:
+                order_id: { type: string, format: uuid }
+                question:
+                  { type: string, minLength: 1, maxLength: 500, pattern: '\S' }
+            example:
+              order_id: 5a8639fe-8878-4968-85a8-a3dbdd3cc134
+              question: Why is it late?
+      responses:
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "200":
+          description: Grounded response from authorized tools, including local fallback
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SupportAnswer" }
+              example:
+                order_id: 5a8639fe-8878-4968-85a8-a3dbdd3cc134
+                status: READY
+                answer: Your food is ready and awaiting a rider. A reliable ETA is currently unavailable. The wait for a rider has exceeded our assignment window.
+                source: fallback
+                delay_reason: WAITING_FOR_RIDER
+                eta_seconds: null
+                estimated_arrival_at: null
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/Encoding" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Missing" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/admin/orders/{id}/delay:
+    parameters:
+      - $ref: "#/components/parameters/OrderId"
+    get:
+      summary: Internal operations delay analysis for admins only
+      security: [{ bearerAuth: [] }]
+      responses:
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "200":
+          description: Current stage timing, threshold and observed evidence
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DelayAnalysis" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Missing" }
         "500": { $ref: "#/components/responses/Internal" }
         "503": { $ref: "#/components/responses/Unavailable" }
 components:
@@ -411,6 +481,99 @@ components:
       bearerFormat: JWT
       description: Signed actor token with role and subject ID
   schemas:
+    OptionalTime:
+      type: [string, "null"]
+      format: date-time
+    SupportAnswer:
+      type: object
+      required:
+        [
+          order_id,
+          answer,
+          status,
+          eta_seconds,
+          estimated_arrival_at,
+          delay_reason,
+          source,
+        ]
+      additionalProperties: false
+      properties:
+        order_id: { type: string, format: uuid }
+        answer: { type: string }
+        status: { $ref: "#/components/schemas/Order/properties/status" }
+        eta_seconds: { type: [integer, "null"], minimum: 0 }
+        estimated_arrival_at: { $ref: "#/components/schemas/OptionalTime" }
+        delay_reason:
+          type: [string, "null"]
+          description: Stage overrun code when delay analysis establishes a delay
+        source: { type: string, enum: [gemini, fallback, simulated] }
+        timeline:
+          type: object
+          additionalProperties: { $ref: "#/components/schemas/OptionalTime" }
+    DelayAnalysis:
+      type: object
+      required:
+        [
+          order_id,
+          status,
+          classification,
+          stage,
+          elapsed_seconds,
+          threshold_seconds,
+          delayed,
+          evidence,
+        ]
+      properties:
+        order_id: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/Order/properties/status" }
+        classification:
+          type: string
+          enum:
+            [
+              PAYMENT_PENDING,
+              RESTAURANT_ACCEPTANCE_PENDING,
+              RESTAURANT_PREPARATION_DELAY,
+              WAITING_FOR_RIDER,
+              RIDER_OFFER_EXPIRED,
+              RIDER_PICKUP_DELAY,
+              RIDER_LOCATION_STALE,
+              DELIVERY_DELAY,
+              NO_DELAY_DETECTED,
+              INSUFFICIENT_DATA,
+              NOT_APPLICABLE,
+            ]
+        stage:
+          {
+            type: [string, "null"],
+            enum:
+              [
+                payment,
+                acceptance,
+                preparation,
+                assignment,
+                pickup,
+                delivery,
+                null,
+              ],
+          }
+        elapsed_seconds: { type: [integer, "null"], minimum: 0 }
+        threshold_seconds: { type: [integer, "null"], minimum: 1 }
+        delayed: { type: [boolean, "null"] }
+        evidence:
+          type: object
+          additionalProperties: false
+          properties:
+            assigned: { type: boolean }
+            payment_confirmed: { type: boolean }
+            dispatch_attempts: { type: integer }
+            expired_offer_count: { type: integer }
+            location_fresh: { type: [boolean, "null"] }
+            stage_started_at: { $ref: "#/components/schemas/OptionalTime" }
+            last_offer_at: { $ref: "#/components/schemas/OptionalTime" }
+            last_expiration_at: { $ref: "#/components/schemas/OptionalTime" }
+            assigned_at: { $ref: "#/components/schemas/OptionalTime" }
+            location_updated_at: { $ref: "#/components/schemas/OptionalTime" }
+            delivered_at: { $ref: "#/components/schemas/OptionalTime" }
     TrackingState:
       type: object
       additionalProperties: false
@@ -514,6 +677,26 @@ components:
                   field: { type: string }
                   reason: { type: string }
   responses:
+    RateLimited:
+      description: Fixed-window quota exceeded for the authenticated actor or direct peer IP. Retry after the stated number of seconds.
+      headers:
+        Retry-After:
+          required: true
+          schema: { type: integer, minimum: 1 }
+        RateLimit-Limit:
+          schema: { type: integer, minimum: 1 }
+        RateLimit-Remaining:
+          schema: { type: integer, const: 0 }
+        RateLimit-Reset:
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error:
+              code: RATE_LIMIT_EXCEEDED
+              message: Too many requests
+              details: []
     Invalid:
       description: Malformed JSON or validation failure
       content:

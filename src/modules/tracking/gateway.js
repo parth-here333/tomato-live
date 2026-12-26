@@ -22,6 +22,7 @@ function payload(group, row, config) {
   const current = riderId && row.fresh && valid(row);
   if (group.assignment !== row.assignment_id || !current) group.motion = null;
   group.assignment = row.assignment_id;
+  group.locationVersion = row.location_version;
 
   if (current)
     group.motion = movement(
@@ -284,6 +285,23 @@ export function createGateway(pool, redis, config, isClosing, connect) {
   return {
     open,
     channel,
+    // Use exactly the SSE estimate for the same active order state and
+    // version. A stale sample must never inherit a previously valid ETA.
+    estimateFor(row) {
+      const group = groups.get(row.id);
+      if (
+        row.fresh &&
+        row.assignment_id &&
+        group?.assignment === row.assignment_id &&
+        group.locationVersion === row.location_version &&
+        group.value.status === row.status
+      ) {
+        const { eta_seconds, estimated_arrival_at, distance_remaining_m } =
+          group.value;
+        return { eta_seconds, estimated_arrival_at, distance_remaining_m };
+      }
+      return estimate(row, null, settings);
+    },
     get size() {
       return groups.size;
     },

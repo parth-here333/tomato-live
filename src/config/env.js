@@ -41,6 +41,32 @@ export function readConfig(env = process.env) {
   const port = (name, fallback) => positive(name, fallback, 65535);
   return {
     evalEnabled,
+    limits: {
+      windowMs: positive("RATE_WINDOW_MS", 60000),
+      orders: positive("RATE_ORDERS", 600),
+      location: positive("RATE_LOCATION", 120),
+      offers: positive("RATE_OFFERS", 600),
+      accept: positive("RATE_ACCEPT", 300),
+      support: positive("RATE_SUPPORT", 30),
+      actors: positive("RATE_ACTORS", 60),
+      general: positive("RATE_GENERAL", 1200),
+      webhook: positive("RATE_WEBHOOK", 3000),
+    },
+    ai: {
+      enabled: (env.AI_ENABLED ?? "true") === "true",
+      provider: env.AI_PROVIDER ?? "gemini",
+      key: env.GEMINI_API_KEY?.trim(),
+      model: env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite",
+      timeout: positive("AI_TIMEOUT_MS", 8000, 60000),
+    },
+    delays: {
+      payment: positive("DELAY_PAYMENT_SECONDS", 300),
+      acceptance: positive("DELAY_ACCEPTANCE_SECONDS", 180),
+      preparation: positive("DELAY_PREPARATION_SECONDS", 1200),
+      assignment: positive("DELAY_ASSIGNMENT_SECONDS", 120),
+      pickup: positive("DELAY_PICKUP_SECONDS", 600),
+      delivery: positive("DELAY_DELIVERY_SECONDS", 1800),
+    },
     tracking: {
       heartbeat: positive("TRACK_HEARTBEAT_MS", 15000),
       reconcile: positive("TRACK_RECONCILE_MS", 5000),

@@ -39,7 +39,14 @@ export async function until(check, timeout = 5000) {
 
 export async function dispatchFixture(
   t,
-  { riders = 2, capacity = 2, customers = 1, tracking = {} } = {},
+  {
+    riders = 2,
+    capacity = 2,
+    customers = 1,
+    tracking = {},
+    supportProvider,
+    ai,
+  } = {},
 ) {
   const { pool, config, name } = await isolated(t);
   const { redis, geo } = await isolatedGeo(t, config, name);
@@ -68,7 +75,13 @@ export async function dispatchFixture(
     next();
   });
   Object.assign(config.tracking, tracking);
-  const app = createApp(async () => ({}), undefined, { pool, redis, config });
+  if (ai) Object.assign(config.ai, ai);
+  const app = createApp(async () => ({}), undefined, {
+    pool,
+    redis,
+    config,
+    supportProvider,
+  });
   harness.use(app);
   t.after(() => app.locals.tracking.close());
   const request = await serve(t, harness);

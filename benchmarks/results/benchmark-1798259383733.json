@@ -1,0 +1,268 @@
+{
+  "mode": "benchmark",
+  "ok": true,
+  "started": "2026-12-26T04:26:45.822Z",
+  "options": {
+    "orders": 300,
+    "riders": 100,
+    "restaurants": 10,
+    "seconds": 120,
+    "subscribers": 15,
+    "capacity": 2,
+    "interval": 5000,
+    "offerPoll": 1500,
+    "workers": 2,
+    "concurrency": 4,
+    "batch": 8,
+    "poll": 250,
+    "seed": 42,
+    "speed": 12,
+    "acceleration": 6,
+    "drain": 120
+  },
+  "versions": {
+    "postgres": "16.16",
+    "redis": "7.4.12",
+    "node": "v24.16.0"
+  },
+  "host": {
+    "cpu": "13th Gen Intel(R) Core(TM) i7-13650HX",
+    "cores": 20,
+    "memoryBytes": 16431529984,
+    "os": "linux 7.0.0-44-generic"
+  },
+  "limits": {
+    "windowMs": 60000,
+    "orders": 600,
+    "location": 120,
+    "offers": 600,
+    "accept": 300,
+    "support": 30,
+    "actors": 60,
+    "general": 1200,
+    "webhook": 3000
+  },
+  "submitted": 300,
+  "failedOrders": 0,
+  "problems": {},
+  "firstStartMs": 1.362,
+  "lastStartMs": 119601.199,
+  "arrivalSpanMs": 119599.837,
+  "windowMs": 120001.111,
+  "drainMs": 57852.314,
+  "elapsedMs": 177853.425,
+  "arrivalRate": 2.5,
+  "createdPerSecond": 2.5,
+  "writesPerSecond": 20,
+  "minimumRiderPings": 35,
+  "window": {
+    "submitted": 300,
+    "locationWrites": 2400,
+    "minimumRiderPings": 24,
+    "created": 300,
+    "paid": 300,
+    "ready": 300,
+    "picked_up": 237,
+    "delivered": 207,
+    "waiting": 3,
+    "offered": 300,
+    "expired": 0,
+    "reassigned": 0,
+    "assigned": 297,
+    "active": 90,
+    "live_jobs": 3,
+    "backlog": 0,
+    "retries": 0
+  },
+  "final": {
+    "created": 300,
+    "paid": 300,
+    "ready": 300,
+    "picked_up": 300,
+    "delivered": 300,
+    "waiting": 0,
+    "offered": 300,
+    "expired": 0,
+    "reassigned": 0,
+    "assigned": 300,
+    "active": 0,
+    "live_jobs": 0,
+    "backlog": 0,
+    "retries": 0
+  },
+  "tracking": {
+    "streams": 15,
+    "closed": 15,
+    "failed": 0,
+    "expectedLocations": 109,
+    "missing": 0
+  },
+  "audit": {
+    "peak": 92,
+    "violations": {
+      "duplicate_active": 0,
+      "overlapping_orders": 0,
+      "overlapping_slots": 0,
+      "capacity_violations": 0,
+      "invalid_slots": 0,
+      "cancelled_active": 0,
+      "delivered_active": 0,
+      "duplicate_payments": 0,
+      "payment_mismatches": 0,
+      "duplicate_keys": 0,
+      "unmapped_creations": 0,
+      "invalid_lifecycle": 0,
+      "lost_ready": 0
+    },
+    "ok": true
+  },
+  "http": {
+    "total": 15540,
+    "success": 15540,
+    "failed": 0,
+    "status": {
+      "200": 15240,
+      "201": 300
+    },
+    "errors": {},
+    "http500": 0,
+    "limited": 0,
+    "ms": {
+      "actors": {
+        "count": 1,
+        "min": 78.187,
+        "mean": 78.187,
+        "p50": 78.187,
+        "p95": 78.187,
+        "p99": 78.187,
+        "max": 78.187
+      },
+      "arrivalDrift": {
+        "count": 300,
+        "min": 0.005,
+        "mean": 0.58,
+        "p50": 0.568,
+        "p95": 1.174,
+        "p99": 1.362,
+        "max": 1.784
+      },
+      "create": {
+        "count": 300,
+        "min": 2.759,
+        "mean": 9.538,
+        "p50": 9.878,
+        "p95": 12.171,
+        "p99": 13.45,
+        "max": 16.372
+      },
+      "track": {
+        "count": 15,
+        "min": 1.882,
+        "mean": 3.434,
+        "p50": 3.561,
+        "p95": 4.577,
+        "p99": 4.577,
+        "max": 4.577
+      },
+      "offers": {
+        "count": 9867,
+        "min": 1.291,
+        "mean": 4.41,
+        "p50": 4.604,
+        "p95": 5.824,
+        "p99": 6.461,
+        "max": 15.553
+      },
+      "payment": {
+        "count": 300,
+        "min": 2.094,
+        "mean": 5.697,
+        "p50": 5.831,
+        "p95": 7.673,
+        "p99": 8.554,
+        "max": 9.276
+      },
+      "status": {
+        "count": 1200,
+        "min": 2.336,
+        "mean": 7.108,
+        "p50": 7.319,
+        "p95": 10.051,
+        "p99": 11.434,
+        "max": 15.07
+      },
+      "location": {
+        "count": 3557,
+        "min": 2.444,
+        "mean": 6.061,
+        "p50": 6.28,
+        "p95": 7.646,
+        "p99": 8.369,
+        "max": 14.93
+      },
+      "accept": {
+        "count": 300,
+        "min": 3.332,
+        "mean": 11.504,
+        "p50": 11.931,
+        "p95": 15.78,
+        "p99": 18.153,
+        "max": 20.201
+      },
+      "pingInterval": {
+        "count": 3457,
+        "min": 4997.423,
+        "mean": 4999.998,
+        "p50": 5000.002,
+        "p95": 5001.309,
+        "p99": 5001.767,
+        "max": 5002.273
+      },
+      "locationToSSE": {
+        "count": 109,
+        "min": 3.905,
+        "mean": 7.278,
+        "p50": 7.65,
+        "p95": 8.965,
+        "p99": 9.374,
+        "max": 9.57
+      },
+      "readyToOffer": {
+        "count": 300,
+        "min": 9.458,
+        "mean": 135.19,
+        "p50": 126.581,
+        "p95": 246.032,
+        "p99": 256.224,
+        "max": 268.499
+      },
+      "readyToOfferBelowCapacity": {
+        "count": 300,
+        "min": 9.458,
+        "mean": 135.19,
+        "p50": 126.581,
+        "p95": 246.032,
+        "p99": 256.224,
+        "max": 268.499
+      },
+      "readyToAssignment": {
+        "count": 300,
+        "min": 87.098,
+        "mean": 901.042,
+        "p50": 875.4,
+        "p95": 1538.871,
+        "p99": 1657.101,
+        "max": 1696.398
+      },
+      "readyToAssignmentBelowCapacity": {
+        "count": 300,
+        "min": 87.098,
+        "mean": 901.042,
+        "p50": 875.4,
+        "p95": 1538.871,
+        "p99": 1657.101,
+        "max": 1696.398
+      }
+    }
+  }
+}

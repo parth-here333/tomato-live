@@ -17,3 +17,11 @@ The same durable job becomes due at expiration. It marks the offer expired and s
 At five-second intervals, 100 riders average 20 pings per second. Each accepted ping updates one PostgreSQL row and publishes one versioned Redis script. Two local 100-request bursts five seconds apart completed in 326 and 191 ms during a full test run. Both indexes retained 100 riders. This measures local HTTP bursts only.
 
 GEOSEARCH expands from 32 hits when necessary. SQL checks batches and ranks by great-circle distance then rider ID. A worker repairs missing positions from fresh rows. Silent riders become ineligible after 60 seconds even if Redis cleanup lags. Sustained PostgreSQL write load, contention and repair overhead remain to be measured.
+
+## Phase 6 · How were the guarantees checked?
+
+During the 120-second arrival window every rider sent 24 location updates. All 300 orders reached READY and received offers. At the cutoff, 207 had been delivered, 90 occupied slots and three awaited acceptance. The drain took another 57.852 seconds. The accepted assignment p95 from READY was 1.539 seconds, including simulated polling.
+
+For saturation we held completion until 200 slots were occupied. All 100 waiting orders still had live dispatch jobs. The audit checks historical overlaps as well as the final database state. A negative control in a disposable test schema extends two released intervals to overlap. That makes the audit fail even with zero active slots.
+
+Each API instance uses the same Redis namespace. One Lua command increments a fixed-window count and sets expiry on first use. Customer and rider identities have separate budgets even from one IP. See the [evidence and limitations](benchmarks/phase6-summary.md).

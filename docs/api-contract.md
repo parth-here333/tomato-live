@@ -1,6 +1,6 @@
 # API contract
 
-[Original contract](problem-statement.md) fixes the paths, Idempotency-Key, hook shapes and signature below, order fields, JWT roles, consistent errors and OpenAPI. SSE is the approved tracking option. GET /docs serves the current specification. Orders, payment receipt, evaluation actors, location and rider offers are implemented. Live customer tracking is available. Support remains planned.
+[Original contract](problem-statement.md) fixes the paths, Idempotency-Key, hook shapes and signature below, order fields, JWT roles, consistent errors and OpenAPI. SSE is the approved tracking option. GET /docs serves the current specification. Orders, payment receipt, evaluation actors, location and rider offers are implemented. Live customer tracking is available. Customer support and admin delay analysis are available.
 
 ## HTTP conventions
 
@@ -124,7 +124,9 @@ Send `{"lat":19.076,"lng":72.8777}` with an optional ISO timestamp including zon
 
 Offer acceptance takes no body and returns assignment_id, order_id and rider_id. A missing offer returns 404, foreign ownership 403 and a lost or expired offer 409. Winning retries return the recorded assignment even after release.
 
-## Proposed support input
+## Customer support
+
+POST `/api/support/ask` requires the owning customer. Send exactly one UUID order_id and a trimmed question of 1–500 characters. Missing or invalid credentials return 401, a foreign owner or role 403, an unknown order 404, invalid or unsupported input 400 and unavailable order data 503. No provider request precedes validation and authorization.
 
 ```json
 {
@@ -132,6 +134,24 @@ Offer acceptance takes no body and returns assignment_id, order_id and rider_id.
   "question": "why is it late?"
 }
 ```
+
+Example with a provider outage and a recorded READY wait above the assignment threshold.
+
+```json
+{
+  "order_id": "5a8639fe-8878-4968-85a8-a3dbdd3cc134",
+  "answer": "Your food is ready and awaiting a rider. A reliable ETA is currently unavailable. The wait for a rider has exceeded our assignment window.",
+  "status": "READY",
+  "eta_seconds": null,
+  "estimated_arrival_at": null,
+  "delay_reason": "WAITING_FOR_RIDER",
+  "source": "fallback"
+}
+```
+
+Source is gemini for validated live calls, fallback for local answers, and simulated only in injected tests. An optional timeline contains recorded UTC timestamps or null. delay_reason is null unless delay analysis runs and detects a stage overrun. ETA uses the tracking heuristic. Stale positions suppress ETA. Delivery returns zero and the recorded completion time.
+
+Internal GET `/api/admin/orders/:id/delay` requires an admin JWT and returns stage timing, classification and factual evidence without identities or coordinates. It does not invoke Gemini. See [thresholds and priority](architecture.md#support-and-delay-analysis).
 
 ## Customer tracking
 
@@ -149,3 +169,22 @@ data: {"order_id":"1d05c0f0-0525-4fc3-ae1c-d559e2a92b8b","status":"PICKED_UP","r
 ```
 
 Times are ISO UTC. updated_at represents the latest contributing order, assignment or location timestamp. location_updated_at is the rider's last server receipt time. At 60 seconds of silence the rider ID remains visible but coordinates, remaining distance and ETA become null. Unassigned orders have null rider and ETA. Delivery clears the rider and returns zero seconds and the delivery timestamp. Cancellation clears the rider and ETA. Both close the connection, including after a terminal initial snapshot. Token expiry also ends the stream.
+
+## Request quotas
+
+Redis counts start at the first eligible request in each fixed window. RATE_WINDOW_MS defaults to 60000. Identity is the verified actor UUID on protected routes. Only public actor creation and payment use the direct socket IP. Express trust proxy is false. Health, readiness and docs are exempt.
+
+| Variable      | Requests per window | Scope                                                                          |
+| ------------- | ------------------: | ------------------------------------------------------------------------------ |
+| RATE_ORDERS   |                 600 | Customer order creation, including retries                                     |
+| RATE_LOCATION |                 120 | Rider pings                                                                    |
+| RATE_OFFERS   |                 600 | Rider polling                                                                  |
+| RATE_ACCEPT   |                 300 | Rider acceptance                                                               |
+| RATE_SUPPORT  |                  30 | Customer support                                                               |
+| RATE_GENERAL  |                1200 | Shared per actor for order reads, transitions, SSE opens and admin delay reads |
+| RATE_ACTORS   |                  60 | Actor batches per peer                                                         |
+| RATE_WEBHOOK  |                3000 | Webhook attempts per peer, including signature failures                        |
+
+A single Lua execution increments the namespaced counter, sets its first-hit expiry and reads remaining TTL. Rejected attempts never extend the window. Counted requests receive RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset (seconds). Over-limit requests return 429 with RATE_LIMIT_EXCEEDED and Retry-After rounded up to at least one second. A fixed-window boundary can admit two adjacent bursts. SSE events consume no additional quota.
+
+Redis check failures return 503 for evaluation generation and support. Other endpoints continue through normal authentication, signature checks and database guards. A throttled warning records the affected policy. This preserves ongoing delivery operations during cache outages.

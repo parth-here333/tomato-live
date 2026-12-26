@@ -1,6 +1,6 @@
 # Safety cases
 
-M4 requires I01–I03, M6 requires I05, I07 and I08, M2 requires I06 and legal transitions, M3 requires I09, M5 requires I10 and M7 requires I11. I04 and I12–I14 give derived concurrency protections. Support policies remain proposals.
+M4 requires I01–I03, M6 requires I05, I07 and I08, M2 requires I06 and legal transitions, M3 requires I09, M5 requires I10 and M7 requires I11. I04 and I12–I14 give derived concurrency protections.
 
 Use one pg client per transaction. Lock the order, active dispatch job, rider, offer and assignment in that order, skipping unused rows. Claims lock only jobs and commit before order processing. Expiration locks order, job and offer, then commits before Redis discovery. Cancellation locks the assigned rider before release. Delivery locks order and rider before release. A ping locks only its rider. Acceptance retries deadlock or serialization failures twice with jitter.
 

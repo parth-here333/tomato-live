@@ -30,6 +30,7 @@ export function registerOrders(app, pool, jwt) {
     "/api/orders/:id/track",
     auth,
     allowRoles("customer"),
+    app.locals.limit("general"),
     validate({ params }),
     app.locals.tracking.open,
   );
@@ -37,6 +38,7 @@ export function registerOrders(app, pool, jwt) {
     "/api/orders",
     auth,
     allowRoles("customer"),
+    app.locals.limit("orders"),
     jsonBody,
     validate(creation),
     async (req, res) => {
@@ -50,16 +52,23 @@ export function registerOrders(app, pool, jwt) {
       res.status(result.code).json(result.body);
     },
   );
-  app.get("/api/orders/:id", auth, validate({ params }), async (req, res) => {
-    res
-      .set("Cache-Control", "no-store")
-      .json(await getOrder(pool, req.validated.params.id, req.actor));
-  });
+  app.get(
+    "/api/orders/:id",
+    auth,
+    app.locals.limit("general"),
+    validate({ params }),
+    async (req, res) => {
+      res
+        .set("Cache-Control", "no-store")
+        .json(await getOrder(pool, req.validated.params.id, req.actor));
+    },
+  );
 
   app.post(
     "/api/orders/:id/status",
     auth,
     allowRoles("restaurant", "customer", "rider"),
+    app.locals.limit("general"),
     jsonBody,
     validate({
       params,
