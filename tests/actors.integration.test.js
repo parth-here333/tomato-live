@@ -1,3 +1,4 @@
+import { isolatedGeo } from "./dispatch-fixture.js";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
@@ -133,7 +134,8 @@ test(
   "end-to-end isolated server issues 160 authenticated, persisted actors and shuts down cleanly",
   { timeout: 15000 },
   async (t) => {
-    const { pool, config } = await isolated(t);
+    const { pool, config, name } = await isolated(t);
+    await isolatedGeo(t, config, name);
     const secret = randomBytes(48).toString("hex");
     const child = spawn(
       process.execPath,
@@ -151,6 +153,7 @@ test(
         env: {
           ...process.env,
           PGOPTIONS: config.postgres.options,
+          REDIS_NAMESPACE: name,
           JWT_SECRET: secret,
           ENABLE_EVAL_ENDPOINTS: "true",
         },

@@ -1,33 +1,19 @@
-# Walkthrough rehearsal
-
-Design-stage answers only. Replace predictions with implementation details and measured evidence during M25.
+# Dispatch walkthrough
 
 ## WALK-01 · How do we prevent double assignment?
 
-**Problem.** Concurrent workers or riders can read the same available order or final capacity slot before either writes.
+Redis finds nearby riders. PostgreSQL serializes acceptance on the order, job, rider and offer. Under the rider lock, each live offer reserves one place. Acceptance replaces it with the lowest free numbered slot and closes the job in one commit. Unique indexes protect active orders and occupied slots. The capacity foreign key and slot bounds prevent invalid occupancy.
 
-**Plan and mechanism.** In PostgreSQL lock the order then rider, check the current offer and claim one configured slot. Partial unique indexes enforce one active assignment per order and one occupant per rider slot. Commit assignment, closed offers and notification together.
-
-**Failure and verification.** Crash after commit and retry, race two riders for one order and three orders for two slots. Use independent sessions and query historical overlaps in G1 and M19.
-
-**Interview answer.** “Redis helps us find candidates. PostgreSQL decides who wins. The claim is a transaction, and unique constraints stop duplicate claims even across processes.”
+Thirty simultaneous retries returned the same assignment. Three worker loops with ten riders and thirty orders filled twenty slots. Delivering ten orders let all ten waiting orders progress. SQL found zero overlapping assignments for an order or slot.
 
 ## WALK-02 · What happens after timeout?
 
-**Problem.** A late request can arrive while the expiry worker is delayed.
+At or after the 30-second deadline a new acceptance returns 409. PostgreSQL samples wall time after lock acquisition. One test blocked acceptance on the order, advanced the deadline while it waited and confirmed rejection after release. A recorded winner can replay success.
 
-**Plan and mechanism.** Check database wall time after locking. At or beyond the 30-second deadline reject new acceptance. Conditionally expire once and enqueue the next eligible candidate. A prior successful retry only replays the recorded result.
-
-**Failure and verification.** Pause cleanup, hold locks across expiry, try immediately before, exactly at and after the boundary and verify one next offer.
-
-**Interview answer.** “The database deadline decides validity. Cleanup can run late without extending the offer. An expired claim fails and matching moves on.”
+The same durable job becomes due at expiration. It marks the offer expired and searches again, excluding riders who timed out this round. If supply runs out, the worker backs off and starts another round.
 
 ## WALK-03 · How do location writes scale?
 
-**Problem.** Every 5 seconds, 10,000 moving riders generate an average 2,000 updates/s. Bursts and subscriber fan-out increase pressure.
+At five-second intervals, 100 riders average 20 pings per second. Each accepted ping updates one PostgreSQL row and publishes one versioned Redis script. Two local 100-request bursts five seconds apart completed in 326 and 191 ms during a full test run. Both indexes retained 100 riders. This measures local HTTP bursts only.
 
-**Plan and mechanism.** One option pending M08 benchmarks is to keep versioned latest positions in PostgreSQL and project into Redis GEO for bounded spatial searches. Exclude stale rows after 60 seconds. Profile WAL, lock wait and projection lag before batching.
-
-**Failure and verification.** Reverse updates, disconnect Redis, rebuild the index and compare nearest candidates with a distance oracle. Measure sustained throughput and p99 tracking latency from 100 through 10,000 riders.
-
-**Interview answer.** “I size ingestion from rider count divided by ping interval. I keep a latest position and a spatial index, verify freshness at assignment, and measure how quickly changes reach customers.”
+GEOSEARCH expands from 32 hits when necessary. SQL checks batches and ranks by great-circle distance then rider ID. A worker repairs missing positions from fresh rows. Silent riders become ineligible after 60 seconds even if Redis cleanup lags. Sustained PostgreSQL write load, contention and repair overhead remain to be measured.

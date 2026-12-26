@@ -14,6 +14,15 @@ export function readConfig(env = process.env) {
     return Number(value);
   }
 
+  const radius = Number(env.DISPATCH_RADIUS_KM ?? 5);
+  if (!Number.isFinite(radius) || radius <= 0 || radius > 20000)
+    throw new Error("Invalid DISPATCH_RADIUS_KM");
+  const namespace = env.REDIS_NAMESPACE ?? "tomato";
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(namespace))
+    throw new Error("Invalid REDIS_NAMESPACE");
+  const retryMs = positive("DISPATCH_RETRY_MS", 500);
+  const maxRetryMs = positive("DISPATCH_MAX_RETRY_MS", 5000);
+  if (maxRetryMs < retryMs) throw new Error("Invalid DISPATCH_MAX_RETRY_MS");
   const evalEnabled = env.ENABLE_EVAL_ENDPOINTS === "true";
   if (
     (evalEnabled || env.JWT_SECRET) &&
@@ -24,6 +33,16 @@ export function readConfig(env = process.env) {
   const port = (name, fallback) => positive(name, fallback, 65535);
   return {
     evalEnabled,
+    dispatch: {
+      radius,
+      namespace,
+      retryMs,
+      maxRetryMs,
+      concurrency: positive("WORKER_CONCURRENCY", 4, 32),
+      batch: positive("WORKER_BATCH_SIZE", 8, 100),
+      pollMs: positive("WORKER_POLL_MS", 250),
+      leaseMs: positive("WORKER_LEASE_MS", 15000),
+    },
     payment: {
       secret: env.PAYMENT_WEBHOOK_SECRET,
       tolerance: positive("PAYMENT_WEBHOOK_TOLERANCE_SECONDS", 300),

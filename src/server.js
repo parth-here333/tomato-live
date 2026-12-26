@@ -39,7 +39,11 @@ export async function start(config, initialize = createServices) {
   try {
     services = await initialize(config);
     server = createServer(
-      createApp(services.check, () => closing, { pool: services.pool, config }),
+      createApp(services.check, () => closing, {
+        pool: services.pool,
+        redis: services.redis,
+        config,
+      }),
     );
     server.listen(config.port, "127.0.0.1");
     await once(server, "listening");

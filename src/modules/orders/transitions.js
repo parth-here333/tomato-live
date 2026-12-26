@@ -48,7 +48,12 @@ export function transition(pool, id, actor, target) {
       rows: [order],
     } = await db.query("SELECT * FROM orders WHERE id=$1 FOR UPDATE", [id]);
     if (!order) throw new ApiError(404, "NOT_FOUND", "Order not found");
-    // All assignment writers must lock the order first, then rider, offer and slot.
+    // Same lock order as acceptance and dispatch. Terminal cleanup also fences leases.
+    if (target === "CANCELLED")
+      await db.query(
+        "SELECT id FROM dispatch_jobs WHERE order_id=$1 AND status IN ('pending','claimed') FOR UPDATE",
+        [id],
+      );
     let assigned;
     if (actor.role === "rider" || target === "CANCELLED") {
       const {

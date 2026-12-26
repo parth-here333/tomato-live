@@ -1,3 +1,4 @@
+import { publishAfterCommit, positionFields } from "../riders/geo.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { transaction } from "../../db/transaction.js";
@@ -22,7 +23,7 @@ function nearby(value, bound) {
   return low + Math.random() * (high - low);
 }
 
-async function generate(pool, tokens, input) {
+async function generate(pool, tokens, input, geo) {
   const rows = [];
   const result = { riders: [], restaurants: [], customers: [] };
   for (const role of ["rider", "restaurant", "customer"]) {
@@ -48,7 +49,7 @@ async function generate(pool, tokens, input) {
   }
   if (!rows.length) return result;
 
-  await transaction(pool, async (db) => {
+  const positions = await transaction(pool, async (db) => {
     await db.query(
       "INSERT INTO users(id,role) SELECT * FROM unnest($1::uuid[], $2::actor_role[])",
       [rows.map((row) => row.id), rows.map((row) => row.role)],
@@ -56,18 +57,18 @@ async function generate(pool, tokens, input) {
     const insertProfile = async (role, sql, extra = []) => {
       const profiles = rows.filter((row) => row.role === role);
       if (profiles.length)
-        await db.query(sql, [
+        return db.query(sql, [
           profiles.map((row) => row.id),
           profiles.map((row) => row.lat),
           profiles.map((row) => row.lng),
           ...extra,
         ]);
     };
-    await insertProfile(
+    const riders = await insertProfile(
       "rider",
-      `INSERT INTO riders(id,initial_lat,initial_lng,capacity,available,last_seen_at)
-      SELECT id,lat,lng,$4,true,statement_timestamp()
-      FROM unnest($1::uuid[],$2::float8[],$3::float8[]) AS batch(id,lat,lng)`,
+      `INSERT INTO riders(id,initial_lat,initial_lng,lat,lng,capacity,available,last_seen_at)
+      SELECT id,lat,lng,lat,lng,$4,true,statement_timestamp()
+      FROM unnest($1::uuid[],$2::float8[],$3::float8[]) AS batch(id,lat,lng) RETURNING ${positionFields}`,
       [input.rider_capacity],
     );
     await insertProfile(
@@ -80,18 +81,20 @@ async function generate(pool, tokens, input) {
       `INSERT INTO customers(id,lat,lng)
       SELECT * FROM unnest($1::uuid[],$2::float8[],$3::float8[])`,
     );
+    return riders?.rows ?? [];
   });
+  await publishAfterCommit(geo, positions);
   return result;
 }
 
-export function registerActors(app, pool, jwt) {
+export function registerActors(app, pool, jwt, geo) {
   const tokens = createTokens(jwt);
   app.post(
     "/api/eval/actors",
     jsonBody,
     validate({ body }),
     async (req, res) => {
-      const result = await generate(pool, tokens, req.validated.body);
+      const result = await generate(pool, tokens, req.validated.body, geo);
       res.set("Cache-Control", "no-store").json(result);
     },
   );

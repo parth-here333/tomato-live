@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tomato API
-  version: 0.2.0
+  version: 0.3.0
 paths:
   /health:
     get:
@@ -247,8 +247,120 @@ paths:
         "415": { $ref: "#/components/responses/Encoding" }
         "500": { $ref: "#/components/responses/Internal" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /api/riders/{id}/location:
+    parameters:
+      - $ref: "#/components/parameters/RiderId"
+    post:
+      summary: Report own position every five seconds
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [lat, lng]
+              properties:
+                lat: { type: number, minimum: -90, maximum: 90 }
+                lng: { type: number, minimum: -180, maximum: 180 }
+                timestamp:
+                  type: string
+                  format: date-time
+                  description: Must advance sample time and fall between 60 seconds behind and 5 seconds ahead of database time.
+      responses:
+        "200":
+          description: Latest position with server receipt time
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [lat, lng, received_at]
+                properties:
+                  lat: { type: number, minimum: -90, maximum: 90 }
+                  lng: { type: number, minimum: -180, maximum: 180 }
+                  received_at: { type: string, format: date-time }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Missing" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/Encoding" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/riders/{id}/offers:
+    parameters:
+      - $ref: "#/components/parameters/RiderId"
+    get:
+      summary: List own eligible pending offers
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Live offers only, possibly empty
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [offers]
+                properties:
+                  offers:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [offer_id, order_id]
+                      properties:
+                        offer_id: { type: string, format: uuid }
+                        order_id: { type: string, format: uuid }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/riders/{id}/offers/{offerId}/accept:
+    parameters:
+      - $ref: "#/components/parameters/RiderId"
+      - {
+          in: path,
+          name: offerId,
+          required: true,
+          schema: { type: string, format: uuid },
+        }
+    post:
+      summary: Accept own offer before its 30-second deadline
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200":
+          description: Assignment or original successful result on retry
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [assignment_id, order_id, rider_id]
+                properties:
+                  assignment_id: { type: string, format: uuid }
+                  order_id: { type: string, format: uuid }
+                  rider_id: { type: string, format: uuid }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Missing" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "500": { $ref: "#/components/responses/Internal" }
+        "503": { $ref: "#/components/responses/Unavailable" }
 components:
   parameters:
+    RiderId:
+      {
+        in: path,
+        name: id,
+        required: true,
+        schema: { type: string, format: uuid },
+      }
     OrderId:
       in: path
       name: id

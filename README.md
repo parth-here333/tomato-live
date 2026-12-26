@@ -1,7 +1,7 @@
 # Tomato Live
 
 Real-time food delivery backend for the Amazon India AI Open Challenge.
-The host runs Express. PostgreSQL stores identities and operational records. Redis is checked for readiness. See the current [OpenAPI document](docs/openapi.yaml).
+The host runs Express. PostgreSQL stores identities and operational records. Redis GEO indexes rider positions for a separate dispatch worker. See the current [OpenAPI document](docs/openapi.yaml).
 
 ## Prerequisites
 
@@ -101,7 +101,7 @@ Total uses positive integer minor units. Delivery defaults to the customer profi
 
 Set PAYMENT_WEBHOOK_SECRET in the private environment to the challenge test value in [the specification](docs/problem-statement.md) for evaluation only. PAYMENT_WEBHOOK_TOLERANCE_SECONDS defaults to 300. Sign the timestamp, dot and raw body with HMAC-SHA256. Send POST /api/payments/webhook with X-Signature. Payment stays separate from acceptance and repeated events return 409.
 
-Use POST /api/orders/:id/status with the restaurant token and `{"status":"ACCEPTED"}` after payment, then READY. READY atomically enqueues work. No matching worker runs yet. See [permissions, cancellation and webhook details](docs/api-contract.md).
+Use POST /api/orders/:id/status with the restaurant token and `{"status":"ACCEPTED"}` after payment, then READY. READY atomically enqueues work. A separate worker processes the queue. See [permissions, cancellation and webhook details](docs/api-contract.md).
 
 Repeat the isolated end-to-end smoke test with `node --test --test-name-pattern="Phase 2 smoke" tests/order-status.integration.test.js`. It uses local PostgreSQL and HTTP and never calls an external payment service.
 
@@ -111,3 +111,22 @@ Repeat the isolated end-to-end smoke test with `node --test --test-name-pattern=
 - [Milestones](docs/roadmap.md)
 
 The modular monolith and SSE tracking are approved for planning. See the [design walkthrough](docs/walkthrough.md). Preserve the original specification verbatim by excluding docs/problem-statement.md when formatting.
+
+## Rider dispatch
+
+Start PostgreSQL and Redis with `docker compose up -d` and apply migrations with `npm run db:migrate`. Run `npm start` and `npm run worker` in separate terminals from the repository root using the same environment. Stop the worker with SIGTERM or Ctrl+C to drain its batch. A hard stop leaves recoverable leases.
+
+With evaluation enabled, generated riders start online. Send a rider bearer token with each request. POST `/api/riders/:id/location` with `{"lat":23.0225,"lng":72.5714}` every five seconds. GET `/api/riders/:id/offers`, then POST `/api/riders/:id/offers/:offerId/accept` without a body. Acceptance leaves the order READY until pickup.
+
+| Variable              | Default | Purpose                                                    |
+| --------------------- | ------- | ---------------------------------------------------------- |
+| REDIS_NAMESPACE       | tomato  | Shared by API and workers, unique per database environment |
+| DISPATCH_RADIUS_KM    | 5       | Pickup search and acceptance radius                        |
+| WORKER_CONCURRENCY    | 4       | Parallel jobs per process                                  |
+| WORKER_BATCH_SIZE     | 8       | Maximum jobs claimed per poll                              |
+| WORKER_POLL_MS        | 250     | Delay after a partial or empty batch                       |
+| WORKER_LEASE_MS       | 15000   | Claim lifetime including time queued in the batch          |
+| DISPATCH_RETRY_MS     | 500     | Initial retry delay before jitter                          |
+| DISPATCH_MAX_RETRY_MS | 5000    | Retry ceiling                                              |
+
+Use `node --test tests/dispatch-smoke.integration.test.js` for two signed-payment deliveries through HTTP and a child worker. Run `node --test tests/dispatch-races.integration.test.js` for contention and recovery. Both use disposable PostgreSQL schemas and unique Redis keys. See [walkthrough](docs/walkthrough.md) for observed timings.

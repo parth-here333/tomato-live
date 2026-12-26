@@ -1,6 +1,6 @@
 # API contract
 
-[Original contract](problem-statement.md) fixes the paths, Idempotency-Key, hook shapes and signature below, order fields, JWT roles, consistent errors and OpenAPI. SSE is the approved tracking option. GET /docs serves the current specification. Orders, payment receipt and evaluation actors are implemented. Location, offers, tracking and support remain planned.
+[Original contract](problem-statement.md) fixes the paths, Idempotency-Key, hook shapes and signature below, order fields, JWT roles, consistent errors and OpenAPI. SSE is the approved tracking option. GET /docs serves the current specification. Orders, payment receipt, evaluation actors, location and rider offers are implemented. Tracking and support remain planned.
 
 ## HTTP conventions
 
@@ -10,7 +10,7 @@ Implementation choices below apply to existing endpoints. Future routes are prop
 | -------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------- | ------------------------- | -------------------------------------------------------------------- |
 | API-02 POST /api/orders                            | Customer                                                            | Required Idempotency-Key, restaurant_id, total and optional delivery | 201 order                 | Replay original result, 409 changed body                             |
 | API-03 POST /api/orders/:id/status                 | Owning restaurant, assigned rider or cancelling customer per policy | Allowed target status and legal source                               | 200 order                 | Reject illegal repeat 409, no duplicate job                          |
-| API-04 POST /api/riders/:id/location               | Same rider                                                          | Finite lat/lng in supported GEO range, optional sample sequence      | 200 acknowledgement       | Ignore stale sequence, test offline recovery                         |
+| API-04 POST /api/riders/:id/location               | Same rider                                                          | Latitude ±90, longitude ±180, optional ISO timestamp                 | 200 acknowledgement       | 409 for stale or future samples outside policy                       |
 | API-05 POST /api/riders/:id/offers/:offerId/accept | Same rider                                                          | Path IDs, no required body, live offer                               | 200 assignment            | Replay winner result, 409 expired or lost                            |
 | API-06 GET /api/orders/:id                         | Owner, scoped restaurant, assigned rider or permitted admin         | Order ID                                                             | 200 order                 | Test isolation and order fields                                      |
 | API-07 GET /api/orders/:id/track                   | Owning customer                                                     | Order ID, optional Last-Event-ID                                     | 200 text/event-stream     | Reauthorize, latest snapshot then versioned position, status and ETA |
@@ -110,7 +110,7 @@ POST /api/orders/:id/status takes only the target status, e.g. `{"status":"ACCEP
 | Owning customer   | PLACED                    | CANCELLED | Invalidate work and retain payment facts          |
 | Owning restaurant | PLACED, ACCEPTED or READY | CANCELLED | Invalidate work, open offers and release any slot |
 
-Admins cannot change status. Illegal sources and repeated authorized changes return 409. Unauthorized actors or targets return 403. The completing rider's delivery retry returns 409 after slot release. Terminal orders cannot advance. Cancellation clears pending or claimed jobs and lease fields, preserves paid_at and never issues refunds. Future workers must lock the order first and recheck version, READY and lease before acting.
+Admins cannot change status. Illegal sources and repeated authorized changes return 409. Unauthorized actors or targets return 403. The completing rider's delivery retry returns 409 after slot release. Terminal orders cannot advance. Cancellation clears pending or claimed jobs and lease fields, preserves paid_at and never issues refunds. After claiming a job, workers lock the order first and recheck version, READY and lease before acting.
 
 ## Payment outcomes
 
@@ -118,13 +118,13 @@ POST /api/payments/webhook accepts uncompressed UTF-8 JSON up to 32 KiB without 
 
 Only payment.succeeded with a nonblank event ID of up to 255 characters without whitespace is accepted. Invalid structure returns 400, unknown order 404 and mismatched amount 409. A first valid payment sets paid_at without changing PLACED and returns 200 with `{"outcome":"confirmed"}`. Reusing a processed event ID returns 409. A different ID after confirmation records a reconciliation event and returns 409 without changing the original payment. A new matching event after cancellation returns 200 with `{"outcome":"reconcile"}` and leaves the order unchanged.
 
-## Proposed future inputs
+## Rider requests
 
-Rider location and support examples remain provisional.
+Send `{"lat":19.076,"lng":72.8777}` with an optional ISO timestamp including zone. Timestamped pings must advance the stored sample time and be within −60 to +5 seconds of PostgreSQL receipt. Untimestamped pings use receipt order. Success returns lat, lng and received_at. Silence for 60 seconds excludes the rider. A valid ping restores availability.
 
-```json
-{ "lat": 19.076, "lng": 72.8777, "sequence": 42 }
-```
+Offer acceptance takes no body and returns assignment_id, order_id and rider_id. A missing offer returns 404, foreign ownership 403 and a lost or expired offer 409. Winning retries return the recorded assignment even after release.
+
+## Proposed support input
 
 ```json
 {

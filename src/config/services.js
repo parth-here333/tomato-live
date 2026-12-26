@@ -63,6 +63,7 @@ export async function createServices(
   let pending;
   return {
     pool,
+    redis,
     check() {
       pending ??= probe().finally(() => {
         pending = undefined;

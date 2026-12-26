@@ -1,3 +1,5 @@
+import { createGeo } from "./modules/riders/geo.js";
+import { registerRiders } from "./modules/riders/routes.js";
 import { registerWebhook } from "./modules/payments/webhook.js";
 import { registerOrders } from "./modules/orders/routes.js";
 import { notFound, handleError } from "./middleware/http.js";
@@ -8,7 +10,7 @@ import express from "express";
 export function createApp(
   check,
   isClosing = () => false,
-  { pool, config } = {},
+  { pool, config, redis } = {},
 ) {
   const app = express();
   app.disable("x-powered-by");
@@ -35,7 +37,10 @@ export function createApp(
       .type("text/yaml")
       .sendFile(fileURLToPath(import.meta.resolve("../docs/openapi.yaml")));
   });
-  if (config?.evalEnabled) registerActors(app, pool, config.jwt);
+  const geo =
+    redis && config?.dispatch ? createGeo(redis, config.dispatch) : undefined;
+  registerRiders(app, pool, geo, config);
+  if (config?.evalEnabled) registerActors(app, pool, config.jwt, geo);
   registerWebhook(app, pool, config?.payment);
   registerOrders(app, pool, config?.jwt);
   app.use(notFound);

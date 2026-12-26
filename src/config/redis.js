@@ -7,6 +7,8 @@ export function createRedis(options) {
     enableOfflineQueue: false,
     connectTimeout: 5000,
     commandTimeout: 5000,
+    // A command timeout alone leaves the stalled socket and reply queue alive.
+    socketTimeout: 5000,
     // A later probe can reconnect without a background retry loop.
     retryStrategy: () => null,
   });
