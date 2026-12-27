@@ -32,4 +32,4 @@ See the [85-row audit](final-compliance-report.md) and [deployment gates](deploy
 
 ## EC2 release
 
-[Public evidence](release-evidence.md) records the verified routes, scoped rate limiting and Firefox delivery. The support endpoint used fallback. The official unlock time and current submission window require organizer confirmation.
+[Public evidence](release-evidence.md) records the verified routes, scoped rate limiting and Firefox delivery. The initial fallback check was followed by successful live Gemini verification (E33). The official unlock time and current submission window require organizer confirmation.

@@ -22,7 +22,7 @@ External results from [the smoke runner](../scripts/deployment-smoke.js) and a s
 | POST /api/riders/:id/offers/:offerId/accept                             | 200 within deadline, 409 after waiting 30.6 seconds                                                  |
 | GET /api/orders/:id                                                     | 200 with owner JWT, 401 without it, rider released on delivery                                       |
 | GET /api/orders/:id/track                                               | 200 event stream, lower ETA after movement and terminal delivery event, 403 for foreign customer     |
-| POST /api/support/ask                                                   | 403 for foreign customer, 200 for both questions with source fallback                                |
+| POST /api/support/ask                                                   | 403 for foreign customer, 200 for both questions with source gemini after activation                 |
 | POST /api/demo/session                                                  | 200, separate synthetic batches                                                                      |
 | GET /api/demo/state                                                     | 401 without capability, 200 with own batch, 429 in eight concurrent reads, 200 after 1.2 seconds     |
 | POST /api/demo/payment                                                  | 401 without JWT, 403 for another batch, 200 for owner. Cross-batch restaurant selection returned 404 |
@@ -36,6 +36,8 @@ The database recorded released assignments for both evaluator deliveries (baseli
 
 ## Support and qualifications
 
-Both “Where is my order?” and “Why is it late?” returned PICKED_UP, a 348-second ETA matching tracking and a null delay reason for a recent pickup. Firefox also displayed a grounded READY answer. Production AI was disabled with no key. Model discovery succeeded with the local key and listed gemini-3.5-flash-lite for generateContent. [Published pricing](https://ai.google.dev/gemini-api/docs/pricing) lists a free tier. The specific key's current project billing status remains unconfirmed. No provider generation or live tool call is claimed.
+Both “Where is my order?” and “Why is it late?” returned PICKED_UP, a 348-second ETA matching tracking and a null delay reason for a recent pickup. Firefox also displayed a grounded READY answer. At the first check production AI was disabled with no key. Model discovery succeeded with the local key and listed gemini-3.5-flash-lite for generateContent. [Published pricing](https://ai.google.dev/gemini-api/docs/pricing) lists a free tier. The owner subsequently confirmed Free Tier and passed the local verifier.
 
 See [the local workload evidence](benchmarks/phase6-summary.md) for G2 and the 300-order arrival window. These predate the public-demo changes. The [85-row review](final-compliance-report.md) separates local checks from hosted observations.
+
+E33 · 27 December 2026 · The activation helper rejected the local key format before transfer. After correcting validation and activating Gemini on EC2, public POST /api/support/ask returned 403 for a foreign customer and 200 with source=gemini for both owner questions. For “Where is my order?” gemini-3.5-flash-lite requested get_order_tracking. For “Why is it late?” it requested get_delay_analysis. EC2 logs confirmed execution of both requested tools and the required status and tracking lookups. Both answers matched PICKED_UP and the 348-second SSE ETA. The fresh pickup had no detected delay. Delivery and release passed.

@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 remote=(ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -i "$HOME/Downloads/tomato-live-key.pem" ubuntu@13.202.220.157)
 node --env-file=.env scripts/verify-support.js --confirmed-free-tier
 # The key travels only on SSH stdin. Refuse to overwrite an existing provider key.
-node --env-file=.env -e 'const k=process.env.GEMINI_API_KEY;if(!/^[\w-]{20,200}$/.test(k))process.exit(1);console.log(k)' |
+node --env-file=.env -e 'const k=process.env.GEMINI_API_KEY.trim();if(!/^[\w.=+\/-]{20,200}$/.test(k))process.exit(1);console.log(k)' |
   "${remote[@]}" 'set -eu
 cd /home/ubuntu/tomato-live
 umask 077
