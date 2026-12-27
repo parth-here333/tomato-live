@@ -9,6 +9,11 @@ import { processJob } from "../modules/dispatch/process.js";
 
 export async function runBatch(pool, geo, settings, worker) {
   const jobs = await claim(pool, worker, settings);
+  const recovered = jobs.filter((job) => job.recovered).length;
+  if (recovered)
+    console.log(
+      JSON.stringify({ event: "leases_recovered", count: recovered }),
+    );
   const results = [];
   async function consume() {
     while (jobs.length) {
@@ -29,6 +34,8 @@ export async function runBatch(pool, geo, settings, worker) {
       consume,
     ),
   );
+  if (results.length)
+    console.log(JSON.stringify({ event: "dispatch_batch", outcomes: results }));
   return results;
 }
 
@@ -45,10 +52,14 @@ async function main() {
     controller.abort();
     deadline = setTimeout(() => process.exit(1), config.shutdownTimeoutMs);
   }
+  process.once("disconnect", stop);
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
-  console.log(JSON.stringify({ event: "worker_started", worker }));
-  let nextRepair = 0;
+  console.log(
+    JSON.stringify({ event: "worker_started", pid: process.pid, worker }),
+  );
+  let nextRepair = 0,
+    nextHeartbeat = 0;
   try {
     while (!controller.signal.aborted) {
       let delay = settings.pollMs;
@@ -58,11 +69,16 @@ async function main() {
             await repairLocations(pool, geo);
             nextRepair = Date.now() + 10000;
           } catch {
+            console.warn(JSON.stringify({ event: "geo_repair_failed" }));
             nextRepair = Date.now() + settings.retryMs;
           }
         }
         if (controller.signal.aborted) break;
         const results = await runBatch(pool, geo, settings, worker);
+        if (process.connected && Date.now() >= nextHeartbeat) {
+          process.send("poll");
+          nextHeartbeat = Date.now() + 2000;
+        }
         if (results.length === settings.batch) continue;
       } catch {
         console.error(JSON.stringify({ event: "worker_poll_failed" }));
@@ -73,10 +89,15 @@ async function main() {
       });
     }
   } finally {
+    process.off("disconnect", stop);
     await close();
     clearTimeout(deadline);
     console.log(JSON.stringify({ event: "worker_stopped", worker }));
   }
 }
 
-if (import.meta.main) await main();
+if (import.meta.main)
+  await main().catch(() => {
+    console.error(JSON.stringify({ event: "worker_failed" }));
+    process.exitCode = 1;
+  });

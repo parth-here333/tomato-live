@@ -17,12 +17,19 @@ test(
   "live Gemini support on an isolated synthetic READY order",
   { timeout: 140000 },
   async (t) => {
-    const f = await dispatchFixture(t, { riders: 0 });
+    const f = await dispatchFixture(t, { riders: 0, customers: 2 });
     const id = await f.ready();
     await f.rows(
       "UPDATE orders SET ready_at=clock_timestamp()-($1::int+1)*interval '1 second' WHERE id=$2",
       f.config.delays.assignment,
       id,
+    );
+    await expectCode(
+      f.call("support/ask", {
+        actor: f.actors.customers[1],
+        body: { question: "Where is my order?", order_id: id },
+      }),
+      403,
     );
     const results = [];
     for (const question of ["Where is my order?", "Why is it late?"]) {
@@ -48,7 +55,13 @@ test(
       results.push(result);
     }
     assert.ok(
-      results.every((r) => r.source === "gemini" && r.status === "READY"),
+      results.every(
+        (r) =>
+          r.source === "gemini" &&
+          r.status === "READY" &&
+          r.eta_seconds === null &&
+          r.estimated_arrival_at === null,
+      ),
     );
     assert.equal(results[1].delay_reason, "WAITING_FOR_RIDER");
   },

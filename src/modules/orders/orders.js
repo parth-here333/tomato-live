@@ -34,10 +34,17 @@ export async function createOrder(pool, customerId, key, input) {
 
   return transaction(pool, async (db) => {
     const customer = (
-      await db.query("SELECT lat,lng FROM customers WHERE id=$1", [customerId])
+      await db.query(
+        `SELECT lat,lng,demo_id FROM customers JOIN users USING(id) WHERE id=$1 AND (demo_until IS NULL OR demo_until>now())`,
+        [customerId],
+      )
     ).rows[0];
     if (!customer)
       throw new ApiError(403, "FORBIDDEN", "Customer profile required");
+    if (customer.demo_id)
+      await db.query("SELECT id FROM users WHERE id=$1 FOR UPDATE", [
+        customerId,
+      ]);
     const reserved = await db.query(
       `INSERT INTO order_idempotency(customer_id,key,fingerprint)
       VALUES($1,$2,$3) ON CONFLICT (customer_id,key) DO NOTHING`,
@@ -61,13 +68,30 @@ export async function createOrder(pool, customerId, key, input) {
       return { code: saved.response_status, body: saved.response };
     }
 
+    if (
+      customer.demo_id &&
+      (
+        await db.query(
+          "SELECT 1 FROM orders WHERE customer_id=$1 OFFSET 4 LIMIT 1",
+          [customerId],
+        )
+      ).rowCount
+    )
+      throw new ApiError(429, "DEMO_LIMIT", "Demo order limit reached");
     const destination = delivery ?? customer;
     const {
       rows: [order],
     } = await db.query(
       `INSERT INTO orders(customer_id,restaurant_id,pickup_lat,pickup_lng,delivery_lat,delivery_lng,total)
-      SELECT $1,id,lat,lng,$3,$4,$5 FROM restaurants WHERE id=$2 RETURNING *`,
-      [customerId, restaurant_id, destination.lat, destination.lng, total],
+      SELECT $1,id,lat,lng,$3,$4,$5 FROM restaurants JOIN users USING(id) WHERE id=$2 AND demo_id IS NOT DISTINCT FROM $6::uuid RETURNING *`,
+      [
+        customerId,
+        restaurant_id,
+        destination.lat,
+        destination.lng,
+        total,
+        customer.demo_id,
+      ],
     );
     if (!order) throw new ApiError(404, "NOT_FOUND", "Restaurant not found");
     await recordHistory(db, order, customerId);

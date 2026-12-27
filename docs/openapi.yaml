@@ -112,6 +112,60 @@ paths:
         "415": { $ref: "#/components/responses/Encoding" }
         "500": { $ref: "#/components/responses/Internal" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /api/demo/session:
+    post:
+      summary: Start a short-lived public demonstration when enabled
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false }
+      responses:
+        "200":
+          description: Four riders, six restaurants and two customers in the evaluator actor shape
+          headers:
+            X-Demo-Session:
+              description: Private read capability for this batch
+              schema: { type: string, format: uuid }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/demo/state:
+    get:
+      summary: Read this demo batch's operational snapshot
+      parameters:
+        - {
+            in: header,
+            name: X-Demo-Session,
+            required: true,
+            schema: { type: string, format: uuid },
+          }
+      responses:
+        "200":
+          {
+            description: Scoped locations,
+            orders,
+            offers,
+            assignments and jobs,
+          }
+        "401": { description: Missing or expired session }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/demo/payment:
+    post:
+      summary: Simulate a signed payment for a demo customer's own order
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [order_id]
+              additionalProperties: false
+              properties:
+                order_id: { type: string, format: uuid }
+      responses:
+        "200": { description: Simulation processed }
+        "403": { description: Outside this customer's demo }
+        "409": { $ref: "#/components/responses/Conflict" }
   /api/orders:
     post:
       summary: Create a PLACED order for the authenticated customer

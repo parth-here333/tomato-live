@@ -1,4 +1,5 @@
 export default [
+  { ignores: ["frontend/**"] },
   {
     files: ["**/*.js"],
     languageOptions: {

@@ -1,7 +1,9 @@
 // All predicates use PostgreSQL state. The same predicate runs again after
 // taking the rider lock in a separate Read Committed statement.
 const eligible = `
- r.active AND r.available AND rider_fresh(r.last_seen_at,clock_timestamp())
+ (SELECT demo_id FROM users WHERE id=r.id) IS NOT DISTINCT FROM
+ (SELECT u.demo_id FROM orders o JOIN users u ON u.id=o.customer_id WHERE o.id=$5)
+ AND r.active AND r.available AND rider_fresh(r.last_seen_at,clock_timestamp())
  AND distance_km(r.lat,r.lng,$2,$3)<=$4
  AND NOT EXISTS(SELECT 1 FROM rider_offers prev WHERE prev.order_id=$5
    AND prev.dispatch_round=$6 AND prev.rider_id=r.id AND prev.status='expired')

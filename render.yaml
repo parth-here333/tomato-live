@@ -1,0 +1,36 @@
+# Review the target workspace first. Reuse an isolated database and cache.
+services:
+  - type: web
+    name: tomato-live-eval
+    runtime: docker
+    repo: https://github.com/parth-here333/tomato-live
+    branch: main
+    region: singapore
+    plan: free
+    autoDeployTrigger: "off"
+    healthCheckPath: /ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: REDIS_NAMESPACE
+        value: tomato_eval
+      - key: JWT_SECRET
+        generateValue: true
+      - key: PAYMENT_WEBHOOK_SECRET
+        value: whsec_aiopen_r2_test
+      - key: ENABLE_EVAL_ENDPOINTS
+        value: "true"
+      - key: ENABLE_LOCAL_DEMO
+        value: "false"
+      - key: PG_POOL_MAX
+        value: "4"
+      - key: WORKER_CONCURRENCY
+        value: "2"
+      - key: WORKER_BATCH_SIZE
+        value: "4"
+      - key: AI_ENABLED
+        value: "false"

@@ -1,0 +1,56 @@
+# Run with a fresh, unique -p name. Only the application is published.
+services:
+  pg:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${VERIFY_PASSWORD:?Generate a disposable password}
+      POSTGRES_DB: evaluation
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "evaluation"]
+      interval: 2s
+      retries: 20
+  cache:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", ""]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 20
+  api:
+    build: .
+    depends_on:
+      pg:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3187:3187"
+    stop_grace_period: 20s
+    environment:
+      PORT: 3187
+      PGHOST: pg
+      PGUSER: postgres
+      PGDATABASE: evaluation
+      PGPASSWORD: ${VERIFY_PASSWORD}
+      PG_POOL_MAX: 4
+      REDIS_URL: redis://cache:6379
+      JWT_SECRET: ${VERIFY_JWT:?Generate an ephemeral signing key}
+      PAYMENT_WEBHOOK_SECRET: whsec_aiopen_r2_test
+      ENABLE_EVAL_ENDPOINTS: "true"
+      ENABLE_LOCAL_DEMO: "false"
+      ENABLE_PUBLIC_DEMO: "true"
+      AI_ENABLED: "false"
+      RATE_ORDERS: 2
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3187/ready').then(r=>process.exit(r.ok?0:1))",
+        ]
+      interval: 5s
+      timeout: 7s
+      retries: 10

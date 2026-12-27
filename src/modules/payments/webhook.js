@@ -16,48 +16,44 @@ const eventSchema = z.strictObject({
   data: z.strictObject({ order_id: z.uuid(), amount: z.int32().positive() }),
 });
 
-function signedBody(config) {
-  return (req, res, next) => {
-    if (!config?.secret?.trim())
-      throw new ApiError(503, "UNAVAILABLE", "Webhook unavailable");
-    const header = req.get("X-Signature") ?? "";
-    const parts = /^t=(0|[1-9]\d{0,12}),v1=([a-fA-F0-9]{64})$/.exec(header);
-    const invalid = new ApiError(
-      401,
-      "INVALID_SIGNATURE",
-      "Invalid payment signature",
-    );
-    if (!parts || !Buffer.isBuffer(req.body)) throw invalid;
-    const [, timestamp, hex] = parts;
-    if (
-      Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp)) >
-      config.tolerance
-    )
-      throw invalid;
-    const expected = createHmac("sha256", config.secret)
-      .update(timestamp + ".")
-      .update(req.body)
-      .digest();
-    if (!timingSafeEqual(expected, Buffer.from(hex, "hex"))) throw invalid;
-    try {
-      req.body = JSON.parse(
-        new TextDecoder("utf-8", { fatal: true }).decode(req.body),
-      );
-    } catch {
-      throw new ApiError(400, "INVALID_REQUEST", "Malformed JSON");
-    }
-    next();
-  };
+export function verifyPayment(config, raw, header) {
+  if (!config?.secret?.trim())
+    throw new ApiError(503, "UNAVAILABLE", "Webhook unavailable");
+
+  const parts = /^t=(0|[1-9]\d{0,12}),v1=([a-fA-F0-9]{64})$/.exec(header);
+  const invalid = new ApiError(
+    401,
+    "INVALID_SIGNATURE",
+    "Invalid payment signature",
+  );
+  if (!parts || !Buffer.isBuffer(raw)) throw invalid;
+  const [, timestamp, hex] = parts;
+  if (
+    Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp)) >
+    config.tolerance
+  )
+    throw invalid;
+  const expected = createHmac("sha256", config.secret)
+    .update(timestamp + ".")
+    .update(raw)
+    .digest();
+  if (!timingSafeEqual(expected, Buffer.from(hex, "hex"))) throw invalid;
+  try {
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
+  } catch {
+    throw new ApiError(400, "INVALID_REQUEST", "Malformed JSON");
+  }
 }
 
-async function processPayment(pool, event) {
+export async function processPayment(pool, event, demoCustomer = null) {
   return transaction(pool, async (db) => {
     const { order_id, amount } = event.data;
     const {
       rows: [order],
     } = await db.query(
-      "SELECT total,status,paid_at FROM orders WHERE id=$1 FOR UPDATE",
-      [order_id],
+      `SELECT total,status,paid_at FROM orders o JOIN users u ON u.id=o.customer_id WHERE o.id=$1 AND
+      ((u.demo_id IS NULL AND $2::uuid IS NULL) OR (u.id=$2 AND u.demo_until>now())) FOR UPDATE OF o`,
+      [order_id, demoCustomer],
     );
     if (!order) throw new ApiError(404, "NOT_FOUND", "Order not found");
     if (order.total !== amount)
@@ -98,7 +94,10 @@ export function registerWebhook(app, pool, config) {
     "/api/payments/webhook",
     app.locals.limit("webhook"),
     express.raw({ type: () => true, limit: "32kb", inflate: false }),
-    signedBody(config),
+    (req, res, next) => {
+      req.body = verifyPayment(config, req.body, req.get("X-Signature") ?? "");
+      next();
+    },
     validate({ body: eventSchema }),
     async (req, res) => {
       const { outcome, reason } = await processPayment(

@@ -1,2 +1,6 @@
 package-lock.json
 docs/problem-statement.md
+
+frontend/package-lock.json
+frontend/dist/
+frontend/.browsers/

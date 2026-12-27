@@ -8,6 +8,12 @@ import { migrate } from "../src/db/migrate.js";
 export async function isolated(t, apply = true) {
   const env = { ...parseEnv(readFileSync(".env", "utf8")), ...process.env };
   const config = readConfig(env);
+  if (
+    [config.postgres.host, config.redis.host].some(
+      (host) => !["localhost", "127.0.0.1", "::1"].includes(host),
+    )
+  )
+    throw Error("Integration fixtures require local PostgreSQL and Redis");
   const name = "test_" + randomUUID().replaceAll("-", "");
   const admin = createPool(config.postgres);
   // The only SQL identifier interpolated here is generated locally. No public fallback.

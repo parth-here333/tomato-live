@@ -23,7 +23,14 @@ function nearby(value, bound, random) {
   return low + random() * (high - low);
 }
 
-async function generate(pool, tokens, input, geo, random) {
+export async function generate(
+  pool,
+  tokens,
+  input,
+  geo,
+  random,
+  demoId = null,
+) {
   const rows = [];
   const result = { riders: [], restaurants: [], customers: [] };
   for (const role of ["rider", "restaurant", "customer"]) {
@@ -51,8 +58,9 @@ async function generate(pool, tokens, input, geo, random) {
 
   const positions = await transaction(pool, async (db) => {
     await db.query(
-      "INSERT INTO users(id,role) SELECT * FROM unnest($1::uuid[], $2::actor_role[])",
-      [rows.map((row) => row.id), rows.map((row) => row.role)],
+      `INSERT INTO users(id,role,demo_id,demo_until)
+      SELECT *, $3::uuid, CASE WHEN $3::uuid IS NOT NULL THEN now()+interval '20 minutes' END FROM unnest($1::uuid[], $2::actor_role[])`,
+      [rows.map((row) => row.id), rows.map((row) => row.role), demoId],
     );
     const insertProfile = async (role, sql, extra = []) => {
       const profiles = rows.filter((row) => row.role === role);
@@ -87,7 +95,14 @@ async function generate(pool, tokens, input, geo, random) {
   return result;
 }
 
-export function registerActors(app, pool, jwt, geo, random = Math.random) {
+export function registerActors(
+  app,
+  pool,
+  jwt,
+  geo,
+  random = Math.random,
+  onCreated,
+) {
   const tokens = createTokens(jwt);
   app.post(
     "/api/eval/actors",
@@ -102,6 +117,7 @@ export function registerActors(app, pool, jwt, geo, random = Math.random) {
         geo,
         random,
       );
+      onCreated?.(result, res);
       res.set("Cache-Control", "no-store").json(result);
     },
   );

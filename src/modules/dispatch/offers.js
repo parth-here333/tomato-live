@@ -97,15 +97,18 @@ async function accept(db, riderId, offerId, radius) {
    worker_id=NULL,claim_token=NULL,lease_until=NULL WHERE order_id=$1 AND status IN ('pending','claimed')`,
     [id],
   );
-  return assignment;
+  return { created: assignment };
 }
 
 export async function acceptOffer(pool, riderId, offerId, radius) {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await transaction(pool, (db) =>
+      const result = await transaction(pool, (db) =>
         accept(db, riderId, offerId, radius),
       );
+      if (result.created)
+        console.log(JSON.stringify({ event: "assignment_created" }));
+      return result.created ?? result;
     } catch (error) {
       if (!["40001", "40P01"].includes(error.code)) throw error;
       if (attempt >= 2) throw conflict();

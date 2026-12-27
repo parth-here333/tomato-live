@@ -3,7 +3,7 @@ export class LostLease extends Error {}
 export async function claim(pool, worker, settings) {
   const { rows } = await pool.query(
     `WITH due AS (
-   SELECT id FROM dispatch_jobs
+   SELECT id,status='claimed' AS recovered FROM dispatch_jobs
    WHERE (status='pending' AND run_at<=statement_timestamp())
       OR (status='claimed' AND lease_until<=statement_timestamp())
    ORDER BY run_at,id LIMIT $1 FOR UPDATE SKIP LOCKED
@@ -11,7 +11,7 @@ export async function claim(pool, worker, settings) {
  UPDATE dispatch_jobs j SET status='claimed',worker_id=$2,claim_token=gen_random_uuid(),
    claimed_at=clock_timestamp(),lease_until=clock_timestamp()+$3::int*interval '1 millisecond',
    attempts=attempts+1
- FROM due WHERE j.id=due.id RETURNING j.*`,
+ FROM due WHERE j.id=due.id RETURNING j.*,due.recovered`,
     [settings.batch, worker, settings.leaseMs],
   );
   return rows;

@@ -172,7 +172,7 @@ Times are ISO UTC. updated_at represents the latest contributing order, assignme
 
 ## Request quotas
 
-Redis counts start at the first eligible request in each fixed window. RATE_WINDOW_MS defaults to 60000. Identity is the verified actor UUID on protected routes. Only public actor creation and payment use the direct socket IP. Express trust proxy is false. Health, readiness and docs are exempt.
+Redis counts start at the first eligible request in each fixed window. RATE_WINDOW_MS defaults to 60000. Identity is the verified actor UUID on protected routes. Only public actor creation and payment use a network address. Express ignores forwarded addresses by default. TRUSTED_PROXY_IPS optionally lists exact trusted proxy IPs for sanitized ingress. Health, readiness and docs are exempt.
 
 | Variable      | Requests per window | Scope                                                                          |
 | ------------- | ------------------: | ------------------------------------------------------------------------------ |
@@ -188,3 +188,9 @@ Redis counts start at the first eligible request in each fixed window. RATE_WIND
 A single Lua execution increments the namespaced counter, sets its first-hit expiry and reads remaining TTL. Rejected attempts never extend the window. Counted requests receive RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset (seconds). Over-limit requests return 429 with RATE_LIMIT_EXCEEDED and Retry-After rounded up to at least one second. A fixed-window boundary can admit two adjacent bursts. SSE events consume no additional quota.
 
 Redis check failures return 503 for evaluation generation and support. Other endpoints continue through normal authentication, signature checks and database guards. A throttled warning records the affected policy. This preserves ongoing delivery operations during cache outages.
+
+## Optional public demonstration
+
+POST `/api/demo/session` with `{}` returns the evaluator actor shape and a private `X-Demo-Session` response header. Send that header to GET `/api/demo/state` for the batch snapshot. POST `/api/demo/payment` with the owning demo customer JWT and `{"order_id":"<uuid>"}` simulates a payment. No signature is returned. The normal evaluation actor route grants no dashboard access.
+
+Sessions last up to 20 minutes with two customers, six restaurants, four riders, two slots per rider and five orders per customer. Creation permits four attempts per IP and 20 globally each minute. Snapshot reads allow six per second per capability. Both demo features require evaluation mode. Public mode requires `ENABLE_PUBLIC_DEMO=true` in production. Local mode requires `ENABLE_LOCAL_DEMO=true` in development.

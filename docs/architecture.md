@@ -164,3 +164,25 @@ These are engineering assumptions in seconds. They identify time spent in the cu
 | Pickup before delivery          | DELAY_DELIVERY_SECONDS    |    1800 | DELIVERY_DELAY                           |
 
 Terminal orders return NOT_APPLICABLE. Missing or invalid stage timing returns INSUFFICIENT_DATA. Both use null delayed. For a measured overrun, the stage wins. An expired offer takes priority over generic assignment waiting, including open offers already past their deadline. Evidence retains offer count, latest offer and expiration times, dispatch attempts, assignment, payment and location facts. Below the threshold a silent assigned rider produces RIDER_LOCATION_STALE with delayed false. Otherwise the result is NO_DELAY_DETECTED. No traffic, weather, staffing or refund conclusions are inferred.
+
+## Phase 6.5 local frontend
+
+The optional Vite client proxies loopback HTTP and authenticated fetch streams. A single tab holds independent evaluation JWTs, a separate opaque operator capability, display names, chat history, carts and sample line items. TanStack Query refreshes health, session state and the selected rider's offer feed. The SSE connection follows the selected customer's order across role switches. Leaflet interpolates confirmed samples for display. Simulations call the same client functions and wait for observed database state.
+
+Only a development API with both demo and evaluation flags enabled registers the loopback helpers. The evaluation JSON stays unchanged. A response header grants read access to that batch only. The process keeps up to 100 batches or 2,000 customer mappings, whichever limit is reached first. The payment helper verifies the customer JWT, session membership and order ownership, derives the amount from PostgreSQL and forwards a deterministic signed event to the original webhook. A separate quota key exercises the existing Redis limiter. No new business schema, assignment path or production quota change. See [local usage](frontend-demo.md).
+
+## Phase 7 process lifecycle
+
+The [deployment supervisor](../src/combined.js) uses direct Node children. The migration process exits before the listener opens. Only a successful bind starts the worker. The API reports readiness when the dependency probes respond and the worker has completed a recent SQL poll. The default heartbeat budget is 30 seconds, extended for long configured leases or polling intervals. Independent API mode probes the stores only.
+
+A failed child drains its sibling and fails the deployment for a platform restart. SIGINT and SIGTERM propagate to both children. They drain within the original shutdown deadline with a one-second supervisor margin. An IPC disconnect also signals shutdown. Offer and lease deadlines remain database decisions. HTTP requests still only enqueue READY work.
+
+Production logging records dependency changes, slow requests, failures, conflicts, throttling, tracking lifecycle, batch outcomes, expired offers, recovered leases and committed assignment creation. Route templates replace user paths. Express serves the React client on explicit UI paths and the standalone tracker at /track. API errors remain JSON. Read the [deployment runbook](deployment.md) for TLS, quotas, CORS, recovery and resource budgets.
+
+## Public demo isolation
+
+With both evaluation and public demo flags enabled in production, the server provisions a fixed batch through the evaluator generator. Migration 0004 tags participants with a shared UUID and expiry. NULL identifies ordinary evaluator actors. Order creation compares the two participants and locks demo customers before enforcing five persisted orders per customer. The worker compares the customer and rider tags both in search and under the rider lock. An expired batch cannot keep an unassigned READY job retrying.
+
+The browser holds short-lived role JWTs and an opaque snapshot capability in memory. Process restart invalidates the capability. A timer retires mappings after at most 20 minutes. Normal freshness eviction removes silent riders from GEO. Synthetic SQL history is retained for audit. No automatic deletion or cross-batch cleanup runs. Use one API process for this dashboard.
+
+The demo payment handler derives the total from the owned database row, signs and verifies a fixed event in memory and uses the same locked payment transaction. The public challenge webhook excludes demo rows even with the correct evaluator signature. The quota probe and load controls remain development-only.

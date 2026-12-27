@@ -13,3 +13,9 @@ coverage/
 *.p12
 *.pfx
 credentials.json
+
+frontend/dist/
+frontend/.browsers/
+
+*.env
+.aws/

@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 export function readConfig(env = process.env) {
   function required(name) {
     if (!env[name]?.trim()) throw new Error(`Missing configuration: ${name}`);
@@ -38,9 +39,80 @@ export function readConfig(env = process.env) {
   ) {
     throw new Error("JWT_SECRET requires at least 32 characters");
   }
+  const trustedProxy = env.TRUSTED_PROXY_IPS?.split(",").map((ip) => ip.trim());
+  if (trustedProxy?.some((ip) => !isIP(ip)))
+    throw Error("Invalid setting: TRUSTED_PROXY_IPS");
+  const trackerOrigin = env.TRACKER_ORIGIN;
+  if (
+    trackerOrigin &&
+    !/^https:\/\/[a-z0-9.-]+(:[0-9]+)?$/i.test(trackerOrigin)
+  )
+    throw Error("Invalid setting: TRACKER_ORIGIN");
+  const production = env.NODE_ENV === "production";
+  if (production) {
+    required("JWT_SECRET");
+    required("PAYMENT_WEBHOOK_SECRET");
+    for (const key of ["ENABLE_EVAL_ENDPOINTS", "AI_ENABLED"]) {
+      if (env[key] !== undefined && !["true", "false"].includes(env[key]))
+        throw new Error("Invalid setting: " + key);
+    }
+  }
+  // Parse into driver fields so URL parameters cannot override certificate checks.
+  function connection(name, protocols) {
+    try {
+      const url = new globalThis.URL(required(name));
+      if (!protocols.includes(url.protocol) || !url.hostname || url.hash)
+        throw Error();
+      const pg = name === "DATABASE_URL";
+      const host = url.hostname.replace(/^\[|\]$/g, "");
+      const tls = pg || url.protocol === "rediss:";
+      const user = decodeURIComponent(url.username);
+      const password = decodeURIComponent(url.password);
+      const database = decodeURIComponent(url.pathname.slice(1));
+      const common = {
+        host,
+        port: Number(url.port || (pg ? 5432 : 6379)),
+        password: password || undefined,
+      };
+      if (!common.port) throw Error();
+      if (pg) {
+        if (!user || !password || !database) throw Error();
+        for (const [key, value] of url.searchParams) {
+          if (key === "sslmode" && ["require", "verify-full"].includes(value))
+            continue;
+          if (key === "channel_binding" && value === "require") continue;
+          throw Error();
+        }
+        return {
+          ...common,
+          user,
+          database,
+          ssl: { rejectUnauthorized: true },
+          enableChannelBinding: true,
+        };
+      }
+      if (url.search || !/^\d*$/.test(database)) throw Error();
+      return {
+        ...common,
+        username: user || undefined,
+        db: Number(database),
+        ...(tls && { tls: { servername: host, rejectUnauthorized: true } }),
+      };
+    } catch {
+      throw new Error("Invalid setting: " + name);
+    }
+  }
   const port = (name, fallback) => positive(name, fallback, 65535);
   return {
+    production,
+    trustedProxy,
+    trackerOrigin,
     evalEnabled,
+    publicDemo: production && evalEnabled && env.ENABLE_PUBLIC_DEMO === "true",
+    localDemo:
+      evalEnabled &&
+      env.NODE_ENV === "development" &&
+      env.ENABLE_LOCAL_DEMO === "true",
     limits: {
       windowMs: positive("RATE_WINDOW_MS", 60000),
       orders: positive("RATE_ORDERS", 600),
@@ -101,12 +173,19 @@ export function readConfig(env = process.env) {
     port: port("PORT", 3000),
     postgres: {
       max: positive("PG_POOL_MAX", 10),
-      host: required("PGHOST"),
-      port: port("PGPORT", 5432),
-      database: required("PGDATABASE"),
-      user: required("PGUSER"),
-      password: required("PGPASSWORD"),
+      ...(env.DATABASE_URL !== undefined
+        ? connection("DATABASE_URL", ["postgres:", "postgresql:"])
+        : {
+            host: required("PGHOST"),
+            port: port("PGPORT", 5432),
+            database: required("PGDATABASE"),
+            user: required("PGUSER"),
+            password: required("PGPASSWORD"),
+          }),
     },
-    redis: { host: required("REDIS_HOST"), port: port("REDIS_PORT", 6379) },
+    redis:
+      env.REDIS_URL !== undefined
+        ? connection("REDIS_URL", ["redis:", "rediss:"])
+        : { host: required("REDIS_HOST"), port: port("REDIS_PORT", 6379) },
   };
 }

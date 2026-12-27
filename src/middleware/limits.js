@@ -25,7 +25,7 @@ export function limiter(redis, connect, config) {
         );
         lastWarning = Date.now();
       }
-      if (["actors", "support"].includes(policy))
+      if (["actors", "support", "demoStart", "demoGlobal"].includes(policy))
         throw new ApiError(503, "UNAVAILABLE", "Quota check unavailable");
       return next();
     }

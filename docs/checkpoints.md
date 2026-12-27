@@ -1,6 +1,6 @@
 # Requirements matrix
 
-[Original](problem-statement.md) M1–M7 and G1–G2 are official clauses. M00–M25 are internal milestones. Contract, Hooks, Architecture and Evaluation abbreviate the corresponding original sections. I references point to [safety cases](invariants.md). Engineering safeguards are derived. API rows cover transport, core rows cover behavior, safety rows cover failure modes. All 55 earlier IDs retained with narrower scopes. Optional frontend excluded.
+[Original](problem-statement.md) M1–M7 and G1–G2 are official clauses. M00–M25 are internal milestones. Contract, Hooks, Architecture and Evaluation abbreviate the corresponding original sections. I references point to [safety cases](invariants.md). Engineering safeguards are derived. API rows cover transport, core rows cover behavior, safety rows cover failure modes. All 55 earlier IDs retained with narrower scopes. Optional frontend work is tracked separately in the Phase 6.5 note below.
 
 Files are planned areas. Dependencies are prerequisite milestones per [roadmap](roadmap.md), with schema guards from M02 and incremental OpenAPI for every endpoint. See [contracts](api-contract.md) for exact fixtures and [progress](progress.md) for evidence. No evidence means no passing result recorded. ARCH-01 concerns documentation only.
 
@@ -39,28 +39,28 @@ Files are planned areas. Dependencies are prerequisite milestones per [roadmap](
 
 ## API contracts
 
-| ID     | Reference | Description                                 | Priority | Acceptance                              | Milestone | Dependencies | Implementation files          | Verification                     | Evidence       | Status      |
-| ------ | --------- | ------------------------------------------- | -------- | --------------------------------------- | --------- | ------------ | ----------------------------- | -------------------------------- | -------------- | ----------- |
-| API-02 | Contract  | POST /api/orders                            | Required | Creation requires Idempotency-Key       | M05       | 03           | src/modules/orders            | With and without header          | E11            | Verified    |
-| API-03 | Contract  | POST /api/orders/:id/status                 | Required | Legal transition persisted              | M07       | 05,06        | src/modules/orders            | Read after update                | E13            | Verified    |
-| API-04 | Contract  | POST /api/riders/:id/location               | Required | Own ping recorded                       | M08       | 03           | src/modules/riders            | Position readback                | E14            | Verified    |
-| API-05 | Contract  | POST /api/riders/:id/offers/:offerId/accept | Required | Accept own current offer                | M11       | 10           | src/modules/dispatch          | Valid and foreign offer          | E16            | Verified    |
-| API-06 | Contract  | GET /api/orders/:id                         | Required | Authorized order returned               | M05       | 03           | src/modules/orders            | Read fixture                     | E11            | Verified    |
-| API-07 | Contract  | GET /api/orders/:id/track                   | Required | SSE stream delivers events              | M13       | 11,03        | src/modules/tracking          | Stream client                    | E17            | Verified    |
-| API-11 | M7        | POST /api/support/ask                       | Required | Answer returned for authorized question | M15       | 07,13        | src/modules/support           | HTTP fixture                     | E19            | Verified    |
-| API-12 | Contract  | GET /docs                                   | Required | OpenAPI covers all implemented routes   | M24       | 04,16,23     | docs/openapi.yaml, src/app.js | Validate spec and compare router | E10, E13 local | In Progress |
+| ID     | Reference | Description                                 | Priority | Acceptance                              | Milestone | Dependencies | Implementation files          | Verification                     | Evidence | Status   |
+| ------ | --------- | ------------------------------------------- | -------- | --------------------------------------- | --------- | ------------ | ----------------------------- | -------------------------------- | -------- | -------- |
+| API-02 | Contract  | POST /api/orders                            | Required | Creation requires Idempotency-Key       | M05       | 03           | src/modules/orders            | With and without header          | E11      | Verified |
+| API-03 | Contract  | POST /api/orders/:id/status                 | Required | Legal transition persisted              | M07       | 05,06        | src/modules/orders            | Read after update                | E13      | Verified |
+| API-04 | Contract  | POST /api/riders/:id/location               | Required | Own ping recorded                       | M08       | 03           | src/modules/riders            | Position readback                | E14      | Verified |
+| API-05 | Contract  | POST /api/riders/:id/offers/:offerId/accept | Required | Accept own current offer                | M11       | 10           | src/modules/dispatch          | Valid and foreign offer          | E16      | Verified |
+| API-06 | Contract  | GET /api/orders/:id                         | Required | Authorized order returned               | M05       | 03           | src/modules/orders            | Read fixture                     | E11      | Verified |
+| API-07 | Contract  | GET /api/orders/:id/track                   | Required | SSE stream delivers events              | M13       | 11,03        | src/modules/tracking          | Stream client                    | E17      | Verified |
+| API-11 | M7        | POST /api/support/ask                       | Required | Answer returned for authorized question | M15       | 07,13        | src/modules/support           | HTTP fixture                     | E19      | Verified |
+| API-12 | Contract  | GET /docs                                   | Required | OpenAPI covers all implemented routes   | M24       | 04,16,23     | docs/openapi.yaml, src/app.js | Validate spec and compare router | E25, E26 | Verified |
 
 ## Automated evaluation hooks
 
-| ID      | Reference  | Description                | Priority | Acceptance                                                          | Milestone | Dependencies | Implementation files          | Verification                    | Evidence  | Status      |
-| ------- | ---------- | -------------------------- | -------- | ------------------------------------------------------------------- | --------- | ------------ | ----------------------------- | ------------------------------- | --------- | ----------- |
-| API-08  | Hooks      | POST /api/eval/actors      | Required | Exact counts, near and rider_capacity accepted without extra fields | M04       | 03           | src/modules/auth              | Replay documented input         | E10       | Verified    |
-| API-01  | Hooks      | Actor tokens               | Required | Exact three arrays and rider capacity with usable role tokens       | M04       | 03           | src/modules/auth              | Schema and authenticated calls  | E10       | Verified    |
-| HOOK-01 | Hooks      | Actor gate                 | Required | Environment flag enables generation on evaluation deployment        | M04       | 03           | src/config/env.js, src/app.js | Off and on probes including M24 | E10 local | Implemented |
-| API-09  | Hooks      | GET /api/riders/:id/offers | Required | Only own offers with offer_id and order_id                          | M11       | 10           | src/modules/dispatch          | Exact wrapper comparison        | E16       | Verified    |
-| API-10  | Hooks      | POST /api/payments/webhook | Required | Exact payment.succeeded body and X-Signature accepted               | M06       | 05           | src/modules/payments          | Signed raw fixture              | E12       | Verified    |
-| HOOK-02 | Hooks      | Order JSON                 | Required | Every order includes id, status and total                           | M05       | 03           | src/modules/orders            | Validate all order responses    | E11       | Verified    |
-| TEST-03 | Evaluation | Concurrent evaluation      | Required | 100 riders, 300 orders in 2 minutes, zero double assignments        | M19       | 18           | scripts/simulator             | Load trace and SQL history      | E23       | Verified    |
+| ID      | Reference  | Description                | Priority | Acceptance                                                          | Milestone | Dependencies | Implementation files          | Verification                    | Evidence       | Status      |
+| ------- | ---------- | -------------------------- | -------- | ------------------------------------------------------------------- | --------- | ------------ | ----------------------------- | ------------------------------- | -------------- | ----------- |
+| API-08  | Hooks      | POST /api/eval/actors      | Required | Exact counts, near and rider_capacity accepted without extra fields | M04       | 03           | src/modules/auth              | Replay documented input         | E10            | Verified    |
+| API-01  | Hooks      | Actor tokens               | Required | Exact three arrays and rider capacity with usable role tokens       | M04       | 03           | src/modules/auth              | Schema and authenticated calls  | E10            | Verified    |
+| HOOK-01 | Hooks      | Actor gate                 | Required | Environment flag enables generation on evaluation deployment        | M04       | 03           | src/config/env.js, src/app.js | Off and on probes including M24 | E10, E25 local | Implemented |
+| API-09  | Hooks      | GET /api/riders/:id/offers | Required | Only own offers with offer_id and order_id                          | M11       | 10           | src/modules/dispatch          | Exact wrapper comparison        | E16            | Verified    |
+| API-10  | Hooks      | POST /api/payments/webhook | Required | Exact payment.succeeded body and X-Signature accepted               | M06       | 05           | src/modules/payments          | Signed raw fixture              | E12            | Verified    |
+| HOOK-02 | Hooks      | Order JSON                 | Required | Every order includes id, status and total                           | M05       | 03           | src/modules/orders            | Validate all order responses    | E11            | Verified    |
+| TEST-03 | Evaluation | Concurrent evaluation      | Required | 100 riders, 300 orders in 2 minutes, zero double assignments        | M19       | 18           | scripts/simulator             | Load trace and SQL history      | E23            | Verified    |
 
 ## Architectural constraints
 
@@ -84,8 +84,8 @@ Files are planned areas. Dependencies are prerequisite milestones per [roadmap](
 | ID       | Reference | Description     | Priority | Acceptance                                  | Milestone | Dependencies | Implementation files | Verification            | Evidence  | Status      |
 | -------- | --------- | --------------- | -------- | ------------------------------------------- | --------- | ------------ | -------------------- | ----------------------- | --------- | ----------- |
 | BONUS-01 | Bonus     | Rate limiting   | Bonus    | Live quotas enforced                        | M20       | 03,19        | src/middleware       | Burst and reset         | E24 local | Implemented |
-| BONUS-02 | Bonus     | Route batching  | Bonus    | One rider serves 2 orders on one route live | M21       | 12,14        | src/modules/dispatch | Pickup precedence trace | None      | Pending     |
-| BONUS-03 | Bonus     | Surge awareness | Bonus    | Live ranking reacts to demand safely        | M22       | 19,21        | src/modules/dispatch | Hotspot comparison      | None      | Pending     |
+| BONUS-02 | Bonus     | Route batching  | Bonus    | One rider serves 2 orders on one route live | M21       | 12,14        | Absent               | Pickup precedence trace | None      | Pending     |
+| BONUS-03 | Bonus     | Surge awareness | Bonus    | Live ranking reacts to demand safely        | M22       | 19,21        | Absent               | Hotspot comparison      | None      | Pending     |
 
 ## Engineering safeguards
 
@@ -94,7 +94,7 @@ Files are planned areas. Dependencies are prerequisite milestones per [roadmap](
 | ARCH-01 | M00.1       | Specification reconciliation | Internal | Source, matrix and planning documents agree       | M00       | —            | docs                                                   | Documentation assertions     | D1       | Verified |
 | ARCH-02 | Foundation  | Service lifecycle            | Internal | Validated startup and clean shutdown              | M01       | 00           | src/server.js, src/app.js, src/config, tests/*.test.js | Health and shutdown smoke    | E6, E7   | Verified |
 | ARCH-03 | Foundation  | Schema protections           | Internal | Migrations enforce uniqueness and slot references | M02       | 01           | database/migrations, src/db                            | Invalid insert fixtures      | E8       | Verified |
-| ARCH-04 | Engineering | Observability                | Internal | Latency and conflicts visible without secrets     | M23       | 19           | src/utils, src/workers                                 | Redaction and metrics checks | None     | Pending  |
+| ARCH-04 | Engineering | Observability                | Internal | Latency and conflicts visible without secrets     | M23       | 19           | src/app.js, src/workers, src/modules/dispatch          | Redaction and metrics checks | E25      | Verified |
 | SAFE-01 | I01         | Database uniqueness          | Internal | Direct second active insert fails                 | M11       | 10           | src/modules/dispatch                                   | Constraint test              | E16      | Verified |
 | SAFE-02 | I02         | Release slots                | Internal | Completion or allowed cancellation releases once  | M11       | 10           | src/modules/dispatch                                   | Retry and reclaim            | E16      | Verified |
 | SAFE-03 | I03         | Cleanup lag                  | Internal | Deadline holds even with paused sweeper           | M11       | 10           | src/modules/dispatch                                   | Delayed lock test            | E16      | Verified |
@@ -115,21 +115,29 @@ Files are planned areas. Dependencies are prerequisite milestones per [roadmap](
 | SAFE-18 | I12         | Atomic enqueue               | Internal | READY and job commit together                     | M10       | 07,09        | src/modules/orders/transitions.js                      | Fault before commit          | E13      | Verified |
 | SAFE-19 | I12         | Offer retry                  | Internal | Same winner retry has no extra effect             | M11       | 10           | src/modules/dispatch                                   | Repeat accept                | E16      | Verified |
 | SAFE-20 | I09         | GEO recovery                 | Internal | Index rebuild restores fresh candidates           | M09       | 08           | src/modules/dispatch                                   | Redis outage simulation      | E14      | Verified |
-| TEST-04 | Engineering | Compliance review            | Internal | Evidence and remaining gaps recorded              | M25       | 00–24        | docs                                                   | Replay checklist             | None     | Pending  |
+| TEST-04 | Engineering | Compliance review            | Internal | Evidence and remaining gaps recorded              | M25       | 00–24        | docs/final-compliance-report.md                        | Replay checklist             | E27      | Verified |
 
 ## Deployment and submission
 
-| ID        | Reference   | Description        | Priority | Acceptance                                                | Milestone | Dependencies    | Implementation files           | Verification                  | Evidence          | Status   |
-| --------- | ----------- | ------------------ | -------- | --------------------------------------------------------- | --------- | --------------- | ------------------------------ | ----------------------------- | ----------------- | -------- |
-| DEPLOY-01 | Engineering | Live deployment    | Required | API and worker reachable through intended flows           | M24       | 04,16,23        | README.md, nginx, compose.yaml | External smoke after approval | None              | Pending  |
-| DEPLOY-02 | Contract    | Public GitHub repo | Required | Visibility public                                         | M00       | GitHub          | GitHub metadata                | GitHub metadata               | E5                | Verified |
-| DEPLOY-03 | Contract    | Creation timing    | Required | GitHub created strictly after unlock                      | M00       | Official unlock | GitHub metadata                | Compare UTC instants          | E5, unlock absent | Blocked  |
-| PAY-02    | Hooks       | Evaluation secret  | Required | Required test key injected through evaluation environment | M24       | 04,16,23        | Deployment environment         | Signed remote fixture         | None              | Pending  |
+| ID        | Reference   | Description        | Priority | Acceptance                                                | Milestone | Dependencies    | Implementation files                     | Verification                  | Evidence          | Status      |
+| --------- | ----------- | ------------------ | -------- | --------------------------------------------------------- | --------- | --------------- | ---------------------------------------- | ----------------------------- | ----------------- | ----------- |
+| DEPLOY-01 | Engineering | Live deployment    | Required | API and worker reachable through intended flows           | M24       | 04,16,23        | Dockerfile, render.yaml, src/combined.js | External smoke after approval | E25 local         | In Progress |
+| DEPLOY-02 | Contract    | Public GitHub repo | Required | Visibility public                                         | M00       | GitHub          | GitHub metadata                          | GitHub metadata               | E5, E27           | Verified    |
+| DEPLOY-03 | Contract    | Creation timing    | Required | GitHub created strictly after unlock                      | M00       | Official unlock | GitHub metadata                          | Compare UTC instants          | E5, unlock absent | Blocked     |
+| PAY-02    | Hooks       | Evaluation secret  | Required | Required test key injected through evaluation environment | M24       | 04,16,23        | render.yaml, src/modules/payments        | Signed remote fixture         | E25 local         | Implemented |
 
 ## Walkthrough preparation
 
-| ID      | Reference   | Description       | Priority    | Acceptance                                | Milestone | Dependencies | Implementation files | Verification          | Evidence | Status  |
-| ------- | ----------- | ----------------- | ----------- | ----------------------------------------- | --------- | ------------ | -------------------- | --------------------- | -------- | ------- |
-| WALK-01 | Walkthrough | Double assignment | Walkthrough | Explain guards using actual race evidence | M25       | 00–24        | docs/walkthrough.md  | Rehearse with traces  | None     | Pending |
-| WALK-02 | Walkthrough | Late acceptance   | Walkthrough | Explain deadline with boundary evidence   | M25       | 00–24        | docs/walkthrough.md  | Rehearse timeout case | None     | Pending |
-| WALK-03 | Walkthrough | Location scaling  | Walkthrough | Explain write profile with measurements   | M25       | 00–24        | docs/walkthrough.md  | Rehearse load results | None     | Pending |
+| ID      | Reference   | Description       | Priority    | Acceptance                                | Milestone | Dependencies | Implementation files | Verification          | Evidence      | Status   |
+| ------- | ----------- | ----------------- | ----------- | ----------------------------------------- | --------- | ------------ | -------------------- | --------------------- | ------------- | -------- |
+| WALK-01 | Walkthrough | Double assignment | Walkthrough | Explain guards using actual race evidence | M25       | 00–24        | docs/walkthrough.md  | Rehearse with traces  | E21, E23, E27 | Verified |
+| WALK-02 | Walkthrough | Late acceptance   | Walkthrough | Explain deadline with boundary evidence   | M25       | 00–24        | docs/walkthrough.md  | Rehearse timeout case | E21, E23, E27 | Verified |
+| WALK-03 | Walkthrough | Location scaling  | Walkthrough | Explain write profile with measurements   | M25       | 00–24        | docs/walkthrough.md  | Rehearse load results | E21, E23, E27 | Verified |
+
+## Phase 6.5 · Local frontend evidence
+
+The [optional client](frontend-demo.md) exercises API-01 through API-11, AUTH-01–04, ORDER-01–03, LOC-01–03, DISPATCH-01–07, TRACK-01–04, PAY-01/03/04, AI-02–05 and BONUS-01. The replay, expiry, capacity reuse and concurrent creation scenarios also exercise SAFE-02/03/07/15. The original 85 checkpoint IDs and 70 Verified ratings are unchanged. Local observations do not establish production performance or live Gemini availability.
+
+## Phase 7 · Release audit
+
+**85 IDs** · 76 Verified, 4 Implemented, 2 In Progress, 2 Pending, 1 Blocked. See the [evidence by environment](final-compliance-report.md). No public application result recorded.

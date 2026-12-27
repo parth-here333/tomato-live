@@ -25,3 +25,9 @@ During the 120-second arrival window every rider sent 24 location updates. All 3
 For saturation we held completion until 200 slots were occupied. All 100 waiting orders still had live dispatch jobs. The audit checks historical overlaps as well as the final database state. A negative control in a disposable test schema extends two released intervals to overlap. That makes the audit fail even with zero active slots.
 
 Each API instance uses the same Redis namespace. One Lua command increments a fixed-window count and sets expiry on first use. Customer and rider identities have separate budgets even from one IP. See the [evidence and limitations](benchmarks/phase6-summary.md).
+
+## Phase 7 evidence review
+
+- WALK-01 uses the concurrent acceptance and last-slot tests in [dispatch races](../tests/dispatch-races.integration.test.js). The [combined service test](../tests/deployment.integration.test.js) checks that delivery leaves zero active assignments and that a worker crash takes the API out of service.
+- WALK-02 uses the blocked acceptance and rotation cases in the same race suite. The comparison occurs after locks, so a request arriving before the deadline can still lose.
+- WALK-03 uses the [location suite](../tests/locations.integration.test.js) and the [local trace](benchmarks/phase6-summary.md). The measured 2.5 orders/s arrival window exceeds the arithmetic average of 50,000 / 86,400 ≈ 0.579 orders/s. The drain, simulated movement and short window preclude a daily capacity claim.

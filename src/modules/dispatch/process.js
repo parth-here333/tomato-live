@@ -12,6 +12,12 @@ async function inspect(db, job) {
   if (
     !order ||
     !order.paid_at ||
+    (
+      await db.query(
+        "SELECT 1 FROM users WHERE id=$1 AND demo_until<=clock_timestamp()",
+        [order.customer_id],
+      )
+    ).rowCount ||
     order.status !== "READY" ||
     order.version !== job.order_version ||
     (
@@ -39,13 +45,14 @@ async function inspect(db, job) {
       return;
     }
   }
-  return order;
+  return { ...order, expired: !!open.rowCount };
 }
 
 export async function processJob(pool, geo, settings, job) {
   try {
     const order = await transaction(pool, (db) => inspect(db, job));
     if (!order) return "closed-or-waiting";
+    if (order.expired) console.log(JSON.stringify({ event: "offer_expired" }));
     let ids;
     try {
       ids = await candidates(

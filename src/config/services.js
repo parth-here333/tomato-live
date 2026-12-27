@@ -43,6 +43,7 @@ export async function createServices(
     return (await redis.ping()) === "PONG";
   }
 
+  let previous;
   async function probe() {
     const timeout = config.readinessTimeoutMs;
     const [postgres, cache] = await Promise.all([
@@ -56,6 +57,13 @@ export async function createServices(
       ),
       bounded("redis", pingRedis, timeout, () => redis.disconnect()),
     ]);
+    const current = JSON.stringify({
+      event: "dependencies",
+      postgres,
+      redis: cache,
+    });
+    if (config.production && current !== previous) console.log(current);
+    previous = current;
     return { postgres, redis: cache };
   }
 

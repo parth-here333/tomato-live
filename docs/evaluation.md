@@ -25,3 +25,7 @@ Weights follow the authoritative challenge checklist. Scores unassessed. No eval
 ## Phase 6 local evidence
 
 The [run report](benchmarks/phase6-summary.md) separates G2, the 120-second arrival window, the delivery drain and a deliberate capacity hold. These are local results, with no evaluator score or deployment claim. G1 now covers repeated lifecycle retries and a negative control for historical overlap detection. The API exposes Redis quotas locally. Live bonus eligibility still requires a deployed endpoint demonstrating limits, reset and legitimate traffic. Live Gemini verification remains separate under AI-01.
+
+## Phase 7 review
+
+See the [85-row audit](final-compliance-report.md) and [deployment gates](deployment.md). The production-mode local run checks the exact 100/10/50 actor fixture separately from one isolated delivery. Public smoke must use a low-volume fleet. Record the submitted revision, repository visibility, official unlock instant including timezone, verified backend HTTPS origin, OpenAPI link, optional tracker link and any evaluator instructions required by the actual entry form. The original brief supplies no form schema. Do not submit secrets.

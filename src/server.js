@@ -9,10 +9,18 @@ export async function start(config, initialize = createServices) {
   let services;
   let server, app;
   let closing = false;
+  let workerUntil = process.send ? 0 : Infinity;
+  const heartbeat = () => {
+    workerUntil =
+      Date.now() +
+      Math.max(30000, config.dispatch.pollMs * 3, config.dispatch.leaseMs * 2);
+  };
 
   async function shutdown() {
     if (closing) return;
     closing = true;
+    process.off("message", heartbeat);
+    process.off("disconnect", shutdown);
     console.log(JSON.stringify({ event: "shutdown_started" }));
     // Keep this timer referenced even if cleanup has no active I/O handles.
     const deadline = setTimeout(() => {
@@ -39,14 +47,26 @@ export async function start(config, initialize = createServices) {
 
   try {
     services = await initialize(config);
-    app = createApp(services.check, () => closing, {
-      pool: services.pool,
-      redis: services.redis,
-      config,
-    });
+    app = createApp(
+      async () => {
+        const state = await services.check();
+        return Date.now() < workerUntil ? state : {};
+      },
+      () => closing,
+      {
+        pool: services.pool,
+        redis: services.redis,
+        config,
+      },
+    );
     server = createServer(app);
-    server.listen(config.port, "127.0.0.1");
+    server.listen(config.port, config.production ? "0.0.0.0" : "127.0.0.1");
     await once(server, "listening");
+    if (process.send) {
+      process.on("message", heartbeat);
+      process.once("disconnect", shutdown);
+      process.send("listening");
+    }
     process.on("SIGINT", shutdown);
     process.on("SIGTERM", shutdown);
     console.log(

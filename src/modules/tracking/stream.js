@@ -60,6 +60,8 @@ export function stream(res, expires, remove) {
     "X-Accel-Buffering": "no",
   });
   res.flushHeaders();
+  if (process.env.NODE_ENV === "production")
+    console.log(JSON.stringify({ event: "tracking_open" }));
   checkExpiry();
   return {
     write,

@@ -88,17 +88,24 @@ export async function migrate(pool, { statusOnly = false, files } = {}) {
 }
 
 if (import.meta.main) {
-  const pool = createPool(readConfig().postgres);
+  const pool = createPool({ ...readConfig().postgres, max: 1 });
   try {
     const rows = await migrate(pool, {
       statusOnly: process.argv[2] === "status",
     });
-    for (const { name, state } of rows) console.log(state, name);
+    for (const { name, state } of rows)
+      console.log(
+        process.send
+          ? JSON.stringify({ event: "migration", name, state })
+          : state + " " + name,
+      );
   } catch (error) {
     console.error(
-      error instanceof MigrationError
-        ? error.message
-        : "Migration command failed: " + (error.code ?? "unknown error"),
+      process.send
+        ? JSON.stringify({ event: "migration_failed" })
+        : error instanceof MigrationError
+          ? error.message
+          : "Migration command failed: " + (error.code ?? "unknown error"),
     );
     process.exitCode = 1;
   } finally {
