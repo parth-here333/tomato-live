@@ -31,3 +31,7 @@ Each API instance uses the same Redis namespace. One Lua command increments a fi
 - WALK-01 uses the concurrent acceptance and last-slot tests in [dispatch races](../tests/dispatch-races.integration.test.js). The [combined service test](../tests/deployment.integration.test.js) checks that delivery leaves zero active assignments and that a worker crash takes the API out of service.
 - WALK-02 uses the blocked acceptance and rotation cases in the same race suite. The comparison occurs after locks, so a request arriving before the deadline can still lose.
 - WALK-03 uses the [location suite](../tests/locations.integration.test.js) and the [local trace](benchmarks/phase6-summary.md). The measured 2.5 orders/s arrival window exceeds the arithmetic average of 50,000 / 86,400 ≈ 0.579 orders/s. The drain, simulated movement and short window preclude a daily capacity claim.
+
+## Public rehearsal
+
+Show [the live run](release-evidence.md) and open Simulation → Run scenario. Switch to Operations → Dispatch during movement. For double assignment show [acceptance](../src/modules/dispatch/offers.js) and [database constraints](../database/migrations/0002_dispatch.sql). For the 409 after timeout show [rotation](../src/modules/dispatch/process.js). For writes show [ingestion](../src/modules/riders/location.js) and [GEO projection](../src/modules/riders/geo.js). Explain the difference between a two-rider live check and the recorded local load test.

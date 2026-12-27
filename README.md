@@ -7,9 +7,9 @@ The host runs Express. PostgreSQL stores identities and operational records. Red
 
 [Public repository](https://github.com/parth-here333/tomato-live) · [API contracts](docs/api-contract.md) · [Deployment runbook](docs/deployment.md) · [85-checkpoint audit](docs/final-compliance-report.md)
 
-[Application](https://13.202.220.157/) · [API base](https://13.202.220.157/api) · [OpenAPI YAML](https://13.202.220.157/docs) · [Health](https://13.202.220.157/health) · [Readiness](https://13.202.220.157/ready) · [Track an existing order](https://13.202.220.157/track)
+[Application](https://13.202.220.157/) · API base `https://13.202.220.157/api` · [OpenAPI YAML](https://13.202.220.157/docs) · [Health](https://13.202.220.157/health) · [Readiness](https://13.202.220.157/ready) · [Track an existing order](https://13.202.220.157/track)
 
-Use synthetic data only. Choose **Start Demo** for a private set of actors or **Run simulation → Run scenario** for one delivery with the live worker. Switch roles within the same tab. Refresh clears your in-memory credentials. The API base is a prefix. Use the documented routes below.
+The backend origin is `https://13.202.220.157`. Use synthetic data only. Choose **Start Demo** for a private set of actors or **Run simulation → Run scenario** for one delivery with the live worker. Switch roles within the same tab. Refresh clears your in-memory credentials. The API base is a prefix. Use the documented routes below.
 
 Node.js 24, Express 5, PostgreSQL 16, Redis GEO, Lua and Pub/Sub, JWT, signed mock payments, authenticated SSE, Gemini tools and a React 19 and TypeScript client built with Vite, Tailwind CSS, Leaflet and Recharts. Docker Compose runs the API and worker behind Nginx.
 
@@ -45,11 +45,11 @@ docker compose -p "$project" -f compose.verify.yaml stop
 unset VERIFY_PASSWORD VERIFY_JWT
 ```
 
-While running, [the tracker](http://127.0.0.1:3187/track) accepts the order ID and customer token. The isolated verification stack enables the bounded public demo. See the [runbook](docs/deployment.md).
+While running, the local tracker at `http://127.0.0.1:3187/track` accepts the order ID and customer token. The isolated verification stack enables the bounded public demo. See the [runbook](docs/deployment.md).
 
 ## Local frontend
 
-Run `npm ci --prefix frontend` on first setup, then `npm run demo` from this directory with the local environment configured. Open [Tomato](http://127.0.0.1:5173/) and choose **Initialize demo** or **Run simulation**. See the [Phase 6.5 guide](docs/frontend-demo.md) for prerequisites, manual delivery, scenarios and limitations.
+Run `npm ci --prefix frontend` on first setup, then `npm run demo` from this directory with the local environment configured. Open `http://127.0.0.1:5173/` and choose **Initialize demo** or **Run simulation**. See the [Phase 6.5 guide](docs/frontend-demo.md) for prerequisites, manual delivery, scenarios and limitations.
 
 ## Prerequisites
 
@@ -292,4 +292,4 @@ All API routes use atomic fixed windows. Health, readiness and docs are exempt. 
 - **Dispatch safety** — PostgreSQL locks the order and rider and enforces one active assignment per order and per numbered rider slot. Offers reserve capacity. Duplicate successful accepts replay the same assignment. An acceptance reaching the post-lock check at or after 30 seconds loses. The durable job rotates to another eligible rider.
 - **Location scaling** — 100 riders pinging every five seconds average 20 writes/s. Versioned Redis GEO projections support nearby search. SQL rechecks freshness, radius and capacity. Silent riders become ineligible at 60 seconds. See the [three technical answers](docs/walkthrough.md).
 - **Measured locally** — 300 orders over 120 seconds at 2.5 orders/s with 100 riders, 207 delivered by cutoff and all 300 delivered after another 57.852 seconds. READY-to-assignment p95 was 1.539 s. The SQL audit found zero duplicate assignments and zero capacity violations. This was a two-worker local simulation. Sustaining 50,000 orders/day (about 0.579 orders/s on average) remains unverified.
-- **Limits** — The free hosting proposal can sleep. Live Gemini, HTTPS streaming, hosted throughput and live rate-limit enforcement remain unverified. Batching and surge-aware assignment are outside this release.
+- **Limits** — The [EC2 smoke](docs/release-evidence.md) verified HTTPS streaming and Redis throttling with a successful reset. Production support uses the grounded fallback. Live Gemini calls and sustained hosted throughput remain unverified. Batching and surge-aware assignment are outside this release.

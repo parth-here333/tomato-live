@@ -52,15 +52,15 @@ Files are planned areas. Dependencies are prerequisite milestones per [roadmap](
 
 ## Automated evaluation hooks
 
-| ID      | Reference  | Description                | Priority | Acceptance                                                          | Milestone | Dependencies | Implementation files          | Verification                    | Evidence       | Status      |
-| ------- | ---------- | -------------------------- | -------- | ------------------------------------------------------------------- | --------- | ------------ | ----------------------------- | ------------------------------- | -------------- | ----------- |
-| API-08  | Hooks      | POST /api/eval/actors      | Required | Exact counts, near and rider_capacity accepted without extra fields | M04       | 03           | src/modules/auth              | Replay documented input         | E10            | Verified    |
-| API-01  | Hooks      | Actor tokens               | Required | Exact three arrays and rider capacity with usable role tokens       | M04       | 03           | src/modules/auth              | Schema and authenticated calls  | E10            | Verified    |
-| HOOK-01 | Hooks      | Actor gate                 | Required | Environment flag enables generation on evaluation deployment        | M04       | 03           | src/config/env.js, src/app.js | Off and on probes including M24 | E10, E25 local | Implemented |
-| API-09  | Hooks      | GET /api/riders/:id/offers | Required | Only own offers with offer_id and order_id                          | M11       | 10           | src/modules/dispatch          | Exact wrapper comparison        | E16            | Verified    |
-| API-10  | Hooks      | POST /api/payments/webhook | Required | Exact payment.succeeded body and X-Signature accepted               | M06       | 05           | src/modules/payments          | Signed raw fixture              | E12            | Verified    |
-| HOOK-02 | Hooks      | Order JSON                 | Required | Every order includes id, status and total                           | M05       | 03           | src/modules/orders            | Validate all order responses    | E11            | Verified    |
-| TEST-03 | Evaluation | Concurrent evaluation      | Required | 100 riders, 300 orders in 2 minutes, zero double assignments        | M19       | 18           | scripts/simulator             | Load trace and SQL history      | E23            | Verified    |
+| ID      | Reference  | Description                | Priority | Acceptance                                                          | Milestone | Dependencies | Implementation files          | Verification                    | Evidence               | Status   |
+| ------- | ---------- | -------------------------- | -------- | ------------------------------------------------------------------- | --------- | ------------ | ----------------------------- | ------------------------------- | ---------------------- | -------- |
+| API-08  | Hooks      | POST /api/eval/actors      | Required | Exact counts, near and rider_capacity accepted without extra fields | M04       | 03           | src/modules/auth              | Replay documented input         | E10                    | Verified |
+| API-01  | Hooks      | Actor tokens               | Required | Exact three arrays and rider capacity with usable role tokens       | M04       | 03           | src/modules/auth              | Schema and authenticated calls  | E10                    | Verified |
+| HOOK-01 | Hooks      | Actor gate                 | Required | Environment flag enables generation on evaluation deployment        | M04       | 03           | src/config/env.js, src/app.js | Off and on probes including M24 | E10, E25 local, E30–31 | Verified |
+| API-09  | Hooks      | GET /api/riders/:id/offers | Required | Only own offers with offer_id and order_id                          | M11       | 10           | src/modules/dispatch          | Exact wrapper comparison        | E16                    | Verified |
+| API-10  | Hooks      | POST /api/payments/webhook | Required | Exact payment.succeeded body and X-Signature accepted               | M06       | 05           | src/modules/payments          | Signed raw fixture              | E12                    | Verified |
+| HOOK-02 | Hooks      | Order JSON                 | Required | Every order includes id, status and total                           | M05       | 03           | src/modules/orders            | Validate all order responses    | E11                    | Verified |
+| TEST-03 | Evaluation | Concurrent evaluation      | Required | 100 riders, 300 orders in 2 minutes, zero double assignments        | M19       | 18           | scripts/simulator             | Load trace and SQL history      | E23                    | Verified |
 
 ## Architectural constraints
 
@@ -81,11 +81,11 @@ Files are planned areas. Dependencies are prerequisite milestones per [roadmap](
 
 ## Bonus
 
-| ID       | Reference | Description     | Priority | Acceptance                                  | Milestone | Dependencies | Implementation files | Verification            | Evidence  | Status      |
-| -------- | --------- | --------------- | -------- | ------------------------------------------- | --------- | ------------ | -------------------- | ----------------------- | --------- | ----------- |
-| BONUS-01 | Bonus     | Rate limiting   | Bonus    | Live quotas enforced                        | M20       | 03,19        | src/middleware       | Burst and reset         | E24 local | Implemented |
-| BONUS-02 | Bonus     | Route batching  | Bonus    | One rider serves 2 orders on one route live | M21       | 12,14        | Absent               | Pickup precedence trace | None      | Pending     |
-| BONUS-03 | Bonus     | Surge awareness | Bonus    | Live ranking reacts to demand safely        | M22       | 19,21        | Absent               | Hotspot comparison      | None      | Pending     |
+| ID       | Reference | Description     | Priority | Acceptance                                  | Milestone | Dependencies | Implementation files | Verification            | Evidence          | Status   |
+| -------- | --------- | --------------- | -------- | ------------------------------------------- | --------- | ------------ | -------------------- | ----------------------- | ----------------- | -------- |
+| BONUS-01 | Bonus     | Rate limiting   | Bonus    | Live quotas enforced                        | M20       | 03,19        | src/middleware       | Burst and reset         | E24 local, E30–31 | Verified |
+| BONUS-02 | Bonus     | Route batching  | Bonus    | One rider serves 2 orders on one route live | M21       | 12,14        | Absent               | Pickup precedence trace | None              | Pending  |
+| BONUS-03 | Bonus     | Surge awareness | Bonus    | Live ranking reacts to demand safely        | M22       | 19,21        | Absent               | Hotspot comparison      | None              | Pending  |
 
 ## Engineering safeguards
 
@@ -119,12 +119,12 @@ Files are planned areas. Dependencies are prerequisite milestones per [roadmap](
 
 ## Deployment and submission
 
-| ID        | Reference   | Description        | Priority | Acceptance                                                | Milestone | Dependencies    | Implementation files                     | Verification                  | Evidence          | Status      |
-| --------- | ----------- | ------------------ | -------- | --------------------------------------------------------- | --------- | --------------- | ---------------------------------------- | ----------------------------- | ----------------- | ----------- |
-| DEPLOY-01 | Engineering | Live deployment    | Required | API and worker reachable through intended flows           | M24       | 04,16,23        | Dockerfile, render.yaml, src/combined.js | External smoke after approval | E25 local         | In Progress |
-| DEPLOY-02 | Contract    | Public GitHub repo | Required | Visibility public                                         | M00       | GitHub          | GitHub metadata                          | GitHub metadata               | E5, E27           | Verified    |
-| DEPLOY-03 | Contract    | Creation timing    | Required | GitHub created strictly after unlock                      | M00       | Official unlock | GitHub metadata                          | Compare UTC instants          | E5, unlock absent | Blocked     |
-| PAY-02    | Hooks       | Evaluation secret  | Required | Required test key injected through evaluation environment | M24       | 04,16,23        | render.yaml, src/modules/payments        | Signed remote fixture         | E25 local         | Implemented |
+| ID        | Reference   | Description        | Priority | Acceptance                                                | Milestone | Dependencies    | Implementation files                                 | Verification          | Evidence          | Status   |
+| --------- | ----------- | ------------------ | -------- | --------------------------------------------------------- | --------- | --------------- | ---------------------------------------------------- | --------------------- | ----------------- | -------- |
+| DEPLOY-01 | Engineering | Live deployment    | Required | API and worker reachable through intended flows           | M24       | 04,16,23        | Dockerfile, compose.production.yaml, src/combined.js | External HTTPS smoke  | E25 local, E30–31 | Verified |
+| DEPLOY-02 | Contract    | Public GitHub repo | Required | Visibility public                                         | M00       | GitHub          | GitHub metadata                                      | GitHub metadata       | E5, E27           | Verified |
+| DEPLOY-03 | Contract    | Creation timing    | Required | GitHub created strictly after unlock                      | M00       | Official unlock | GitHub metadata                                      | Compare UTC instants  | E5, unlock absent | Blocked  |
+| PAY-02    | Hooks       | Evaluation secret  | Required | Required test key injected through evaluation environment | M24       | 04,16,23        | compose.production.yaml, src/modules/payments        | Signed remote fixture | E25 local, E30–31 | Verified |
 
 ## Walkthrough preparation
 
@@ -140,4 +140,4 @@ The [optional client](frontend-demo.md) exercises API-01 through API-11, AUTH-01
 
 ## Phase 7 · Release audit
 
-**85 IDs** · 76 Verified, 4 Implemented, 2 In Progress, 2 Pending, 1 Blocked. See the [evidence by environment](final-compliance-report.md). No public application result recorded.
+**85 IDs** · 80 Verified, 1 Implemented, 1 In Progress, 2 Pending, 1 Blocked. See the [evidence by environment](final-compliance-report.md). See [public results](release-evidence.md).
