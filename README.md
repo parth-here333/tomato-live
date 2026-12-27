@@ -3,15 +3,17 @@
 Real-time food delivery backend for the Amazon India AI Open Challenge.
 The host runs Express. PostgreSQL stores identities and operational records. Redis GEO indexes rider positions for a separate dispatch worker. See the current [OpenAPI document](docs/openapi.yaml).
 
-## Evaluation status
+[Architecture and diagrams](ARCHITECTURE.md) · [Public repository](https://github.com/parth-here333/tomato-live) · [API contracts](docs/api-contract.md) · [Deployment runbook](docs/deployment.md) · [85-checkpoint audit](docs/final-compliance-report.md)
 
-[Public repository](https://github.com/parth-here333/tomato-live) · [API contracts](docs/api-contract.md) · [Deployment runbook](docs/deployment.md) · [85-checkpoint audit](docs/final-compliance-report.md)
+## Evaluation status
 
 [Application](https://13.202.220.157/) · API base `https://13.202.220.157/api` · [OpenAPI YAML](https://13.202.220.157/docs) · [Health](https://13.202.220.157/health) · [Readiness](https://13.202.220.157/ready) · [Track an existing order](https://13.202.220.157/track)
 
 The backend origin is `https://13.202.220.157`. Use synthetic data only. Choose **Start Demo** for a private set of actors or **Run simulation → Run scenario** for one delivery with the live worker. Switch roles within the same tab. Refresh clears your in-memory credentials. The API base is a prefix. Use the documented routes below.
 
-Node.js 24, Express 5, PostgreSQL 16, Redis GEO, Lua and Pub/Sub, JWT, signed mock payments, authenticated SSE, Gemini tools and a React 19 and TypeScript client built with Vite, Tailwind CSS, Leaflet and Recharts. Docker Compose runs the API and worker behind Nginx.
+## Technology stack
+
+Node.js 24, Express 5, PostgreSQL 16, Redis 7 with GEO, Lua and Pub/Sub, JWT, signed mock payments, authenticated SSE, Gemini tools and a React 19 and TypeScript client built with Vite, Tailwind CSS, Leaflet and Recharts. Docker Compose runs the API and worker behind Nginx.
 
 ```mermaid
 flowchart LR
@@ -28,6 +30,17 @@ flowchart LR
   API --> Tools[Authorized support tools]
   Tools --> DB
 ```
+
+## Implementation status
+
+| Challenge area | Implementation and evidence                                                                                                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M1–M2          | Role JWTs, ownership checks, input validation, customer-scoped idempotency and transactional status history.                                                                                |
+| M3–M4          | Five-second GPS updates, 60-second offline cutoff, nearest eligible rider search, durable worker leases, 30-second offer rotation and numbered capacity slots.                              |
+| M5–M6          | Authorized SSE with dynamic ETA, signed mock payments, replay rejection and a payment gate before acceptance.                                                                               |
+| M7             | Gemini selected real functions for both required questions in the [public verification](docs/release-evidence.md). The server renders authorized order facts and labels fallback responses. |
+| G1–G2          | [Dispatch race tests](tests/dispatch-races.integration.test.js) and a [local simulator](scripts/simulator/index.js) with 200 orders and 100 moving riders.                                  |
+| Bonus          | Redis rate limiting returned 429 and recovered after reset on the public demo. Route batching and surge-aware assignment are deferred.                                                      |
 
 ## Combined and Docker execution
 
@@ -54,19 +67,21 @@ Run `npm ci --prefix frontend` on first setup, then `npm run demo` from this dir
 ## Prerequisites
 
 Use Node.js 24 LTS with npm, Docker Engine with Docker Compose v2 or newer,
-and curl. Run commands from the project root with Docker running.
+curl and OpenSSL. Run commands from the project root with Docker running.
 
 ## First run
 
 1. Run `npm ci` on a clean checkout to install the locked dependencies.
-2. If .env is missing, run `cp .env.example .env` and set PGPASSWORD to a
-   unique local password. Keep .env private. Node and Compose both read it.
+2. If `.env` is missing, run `cp .env.example .env`. Edit the existing entries in this private file using the [environment template](.env.example) as a reference. Node and Compose both read it.
+   - Set `PGPASSWORD` to a unique local password and `JWT_SECRET` to a separate random value of at least 32 characters. For example, generate independent values with `openssl rand -hex 32` in a private terminal.
+   - For challenge testing, set `PAYMENT_WEBHOOK_SECRET` to the public test value in the [original brief](docs/problem-statement.md). Use only synthetic data.
+   - Set `ENABLE_EVAL_ENDPOINTS=true` for local test actors. Keep both demo flags off for normal API tests. Set `AI_ENABLED=false` and leave `GEMINI_API_KEY` empty for offline development.
 3. Run `docker compose up -d --wait` to start PostgreSQL and Redis and wait
    for their health checks. Use `docker compose ps` to inspect their status.
 4. Run `npm run db:check` to test PostgreSQL with SELECT 1 and Redis with
    PING. Expect both services to report OK.
-5. Run `npm run db:migrate` and confirm all three versions with `npm run db:status`.
-6. Run `npm run dev` to restart the server automatically on source changes.
+5. Run `npm run db:migrate` and confirm all four versions with `npm run db:status`.
+6. Run `npm run start:combined` to start the API and dispatch worker together. For the interactive local frontend, use `npm run demo` instead after installing frontend dependencies.
    In another terminal, run `curl -fsS http://127.0.0.1:3000/health`.
    Expect `{"status":"ok"}`. This checks HTTP only, so you can diagnose
    database connectivity separately.
@@ -87,7 +102,7 @@ and curl. Run commands from the project root with Docker running.
 
 Local startup validates PGHOST, PGUSER, PGPASSWORD, PGDATABASE and REDIS_HOST before opening a listener. PORT, PGPORT and REDIS_PORT default to 3000, 5432 and 6379 respectively. Explicit ports must be decimal integers from 1 to 65535. Configuration errors identify the variable without logging its value.
 
-Use `curl -i http://127.0.0.1:3000/ready` to check both services. A successful PostgreSQL SELECT 1 and Redis PING yield HTTP 200 with `{"status":"ready"}`. A failed check yields HTTP 503 with `{"status":"unavailable"}`. The process stays live so a later request can detect recovery. SIGINT or SIGTERM stops new connections and drains HTTP requests before closing clients. A pending readiness response becomes 503 during drain. Repeated signals share one cleanup path. The shutdown deadline stays active until cleanup settles. Expiry terminates the process with exit code 1.
+Use `curl -i http://127.0.0.1:3000/ready` to check both services. In standalone mode, a successful PostgreSQL SELECT 1 and Redis PING yield HTTP 200 with `{"status":"ready"}`. Combined mode also requires a recent worker poll. A failed check yields HTTP 503 with `{"status":"unavailable"}`. The process stays live so a later request can detect recovery. SIGINT or SIGTERM stops new connections and drains HTTP requests before closing clients. A pending readiness response becomes 503 during drain. Repeated signals share one cleanup path. The shutdown deadline stays active until cleanup settles. Expiry terminates the process with exit code 1.
 
 | Optional setting     | Default | Purpose                                        |
 | -------------------- | ------: | ---------------------------------------------- |
@@ -111,13 +126,36 @@ creates its volume. Editing .env later does not reset the stored password.
 
 GET /docs returns the OpenAPI YAML. POST /api/eval/actors is disabled unless ENABLE_EVAL_ENDPOINTS is exactly true. Enable it only on a controlled evaluation instance. It issues credentials without prior authentication. No admin actors are generated.
 
-Provide JWT_SECRET in the private environment before enabling evaluation. Use a fresh high-entropy signing key of at least 32 characters per environment. For initial setup, if no key is configured, this command appends one without displaying it. Replace a blank entry first if you copied .env.example.
+### Test login without a password
+
+Use **Start Demo** on the [homepage](https://13.202.220.157/) to switch between synthetic roles in the same tab. The operations view shows that demo batch only. For direct API tests, create evaluator actors instead. No shared password or registration is required.
+
+With the local combined service running and evaluation enabled, run this Bash example. It keeps credentials in shell variables and prints only the created order. The example requires `jq` for parsing JSON. Keep shell tracing off.
 
 ```bash
-node --input-type=module -e 'import {randomBytes} from "node:crypto"; import {appendFileSync} from "node:fs"; appendFileSync(".env", "\nJWT_SECRET="+randomBytes(48).toString("base64url")+"\n")'
+BASE=http://127.0.0.1:3000
+actors=$(curl -fsS "$BASE/api/eval/actors" \
+  -H 'Content-Type: application/json' \
+  -d '{"riders":1,"restaurants":1,"customers":1,"near":{"lat":23.0225,"lng":72.5714},"rider_capacity":2}')
+CUSTOMER_TOKEN=$(jq -er '.customers[0].token' <<<"$actors")
+RESTAURANT_TOKEN=$(jq -er '.restaurants[0].token' <<<"$actors")
+RESTAURANT_ID=$(jq -er '.restaurants[0].id' <<<"$actors")
+RIDER_TOKEN=$(jq -er '.riders[0].token' <<<"$actors")
+RIDER_ID=$(jq -er '.riders[0].id' <<<"$actors")
+unset actors
+KEY=$(node -p 'crypto.randomUUID()')
+order=$(curl -fsS "$BASE/api/orders" \
+  -H "Authorization: Bearer $CUSTOMER_TOKEN" \
+  -H "Idempotency-Key: $KEY" \
+  -H 'Content-Type: application/json' \
+  -d "$(jq -nc --arg id "$RESTAURANT_ID" '{restaurant_id:$id,total:500}')")
+ORDER_ID=$(jq -er '.id' <<<"$order")
+jq '{id,status,total}' <<<"$order"
 ```
 
-Run `ENABLE_EVAL_ENDPOINTS=true npm start` after migration. Send application/json with the following body. Treat returned tokens as credentials.
+Reuse the key and identical request body to test idempotency. Use the customer token for tracking and support, the restaurant token for preparation and the rider token for GPS and offers. When finished, run `unset CUSTOMER_TOKEN RESTAURANT_TOKEN RIDER_TOKEN`.
+
+The full evaluator fixture uses the same endpoint and JSON shape.
 
 ```json
 {
@@ -268,6 +306,10 @@ Run `node --test tests/support*.test.js` for offline provider simulations with i
 
 See [support contract](docs/api-contract.md#customer-support) and [tool and delay policies](docs/architecture.md#support-and-delay-analysis).
 
+### Public Gemini verification
+
+On 27 December 2026, `gemini-3.5-flash-lite` selected `get_order_tracking` for “Where is my order?” and `get_delay_analysis` for “Why is it late?”. Both public responses returned HTTP 200 with `source=gemini`, status `PICKED_UP` and an ETA of 348 seconds matching the live stream. The recent pickup showed no delay. A foreign customer received 403. See [E33 and the provider trace summary](docs/release-evidence.md#support-and-qualifications).
+
 ## Isolated simulator and capacity checks
 
 Start local PostgreSQL and Redis and configure the ignored .env as above. The simulator requires both host settings to be loopback IP literals, PostgreSQL schema creation privileges and an available ephemeral port. It starts its own API and two worker processes. It never accepts a target URL. No existing API or worker is required.
@@ -291,5 +333,15 @@ All API routes use atomic fixed windows. Health, readiness and docs are exempt. 
 
 - **Dispatch safety** — PostgreSQL locks the order and rider and enforces one active assignment per order and per numbered rider slot. Offers reserve capacity. Duplicate successful accepts replay the same assignment. An acceptance reaching the post-lock check at or after 30 seconds loses. The durable job rotates to another eligible rider.
 - **Location scaling** — 100 riders pinging every five seconds average 20 writes/s. Versioned Redis GEO projections support nearby search. SQL rechecks freshness, radius and capacity. Silent riders become ineligible at 60 seconds. See the [three technical answers](docs/walkthrough.md).
-- **Measured locally** — 300 orders over 120 seconds at 2.5 orders/s with 100 riders, 207 delivered by cutoff and all 300 delivered after another 57.852 seconds. READY-to-assignment p95 was 1.539 s. The SQL audit found zero duplicate assignments and zero capacity violations. This was a two-worker local simulation. Sustaining 50,000 orders/day (about 0.579 orders/s on average) remains unverified.
+- **Measured locally** — 300 orders over 120 seconds at 2.5 orders/s with 100 riders, 207 delivered by cutoff and all 300 delivered after another 57.852 seconds. READY-to-assignment p95 was 1.539 s. Location-to-SSE p95 was 8.965 ms across 109 matched samples. The SQL audit found zero duplicate assignments and zero capacity violations. This was a two-worker local simulation. Sustaining 50,000 orders/day (about 0.579 orders/s on average) remains unverified.
 - **Limits** — The [EC2 smoke](docs/release-evidence.md) verified HTTPS streaming and Redis throttling with a successful reset. Production support uses Gemini with grounded fallback. Both mandatory questions passed live verification. Sustained hosted throughput remains unverified. Batching and surge-aware assignment are outside this release.
+
+## AI usage log
+
+| Stage                        | Assistance received                                                                                                                                                                                 |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Planning and review          | ChatGPT helped compare the challenge requirements with release evidence, explain dispatch behavior and identify remaining verification gaps.                                                        |
+| Implementation and debugging | Codex inspected the repository, wrote and revised code and tests, integrated the multi-role frontend, implemented public demo isolation and corrected Gemini activation handling.                   |
+| Release and documentation    | Codex ran local tests, built the production image, assisted with the authorized EC2 release, checked public HTTP and browser flows, reviewed tool traces and prepared the submission documentation. |
+
+The project owner supplied the requirements, approved release actions, confirmed the Free Tier project and ran the local Gemini verifier. Runtime Gemini has a separate role in customer support. The [test ledger](docs/progress.md), [benchmark artifacts](benchmarks/results/phase6-summary.json) and [release evidence](docs/release-evidence.md) document the results and their limits.
